@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SITE_NAME}｜全国のスキー・スノボ仲間が見つかる`,
+    default: `スキー・スノボのサークル・仲間募集が見つかる｜${SITE_NAME}`,
     template: `%s｜${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,

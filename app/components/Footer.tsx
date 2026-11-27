@@ -21,6 +21,7 @@ const LINK_GROUPS: { title: string; links: { label: string; href: string; extern
     title: "サイト情報",
     links: [
       { label: "プライバシーポリシー", href: "/privacy" },
+      { label: "リンク・バナーについて", href: "/banner" },
       { label: "お問い合わせ", href: "https://yukitomo.com/contact/", external: true },
       { label: "雪とも公式サイト", href: "https://yukitomo.com/", external: true },
     ],

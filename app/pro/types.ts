@@ -39,6 +39,22 @@ export const FIELD_LABELS: Record<string, string> = {
   paymentNote: "支払いの補足",
   receiverUrl: "受け取り口の URL",
   month: "月",
+  activityArea: "活動エリア",
+  career: "経歴",
+  greeting: "あいさつ",
+  videoUrl: "動画の URL（YouTube）",
+  lineUrl: "公式 LINE の URL",
+  faq: "よくある質問",
+  title: "レッスン名",
+  lessonType: "形式",
+  description: "内容",
+  place: "場所",
+  timeText: "時間",
+  target: "対象",
+  priceText: "金額",
+  sort: "表示順",
+  lessonList: "レッスンメニュー（50件まで）",
+  id: "レッスン",
 };
 
 export function errorMessage(data: Record<string, unknown>): string {

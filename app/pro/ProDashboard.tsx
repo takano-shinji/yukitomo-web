@@ -10,7 +10,6 @@ import type { DateClickArg } from "@fullcalendar/interaction";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
 import type { SkiArea } from "@/lib/api";
 import EventForm from "./EventForm";
-import ReceiverSetting from "./ReceiverSetting";
 import { authedFetch } from "./session";
 import { errorMessage, PAYMENT_LABELS, type ProSchedule } from "./types";
 
@@ -19,7 +18,8 @@ type Panel =
   | { kind: "day"; date: string }
   | { kind: "detail"; id: string }
   | { kind: "new"; date?: string }
-  | { kind: "edit"; id: string };
+  | { kind: "edit"; id: string }
+  | { kind: "copy"; id: string };
 
 /** "2026-12-05" の翌日（FullCalendar の終日イベントは終了日を含まないため） */
 function nextDay(ymd: string): string {
@@ -31,7 +31,7 @@ function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-export default function ProDashboard({ accountId }: { accountId: string }) {
+export default function ProDashboard() {
   const [schedules, setSchedules] = useState<ProSchedule[]>([]);
   const [skiAreas, setSkiAreas] = useState<SkiArea[]>([]);
   const [panel, setPanel] = useState<Panel>({ kind: "none" });
@@ -96,7 +96,8 @@ export default function ProDashboard({ accountId }: { accountId: string }) {
     }
   }
 
-  const selected = panel.kind === "detail" || panel.kind === "edit" ? schedules.find((s) => s.id === panel.id) : undefined;
+  const selected =
+    panel.kind === "detail" || panel.kind === "edit" || panel.kind === "copy" ? schedules.find((s) => s.id === panel.id) : undefined;
   const dayList =
     panel.kind === "day" ? schedules.filter((s) => s.startDate <= panel.date && panel.date <= s.endDate) : [];
 
@@ -105,9 +106,6 @@ export default function ProDashboard({ accountId }: { accountId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
           <p className="text-sm text-gray-600">日付を押すとその日の一覧、イベントを押すと詳細が下に出ます。</p>
-          <a href={`/pros/${accountId}`} target="_blank" rel="noopener" className={`text-sm underline text-[#1a3060] ${focusRing}`}>
-            お客さん向けの公開ページを見る（公開中のイベントだけが出ます）
-          </a>
         </div>
         <button type="button" className={btnPrimary.replace("w-full", "w-full sm:w-auto sm:px-6")} onClick={() => show({ kind: "new" })}>
           ＋ イベントを作る
@@ -197,6 +195,9 @@ export default function ProDashboard({ accountId }: { accountId: string }) {
               <button type="button" className={`text-sm underline text-[#1a3060] ${focusRing}`} onClick={() => show({ kind: "edit", id: selected.id })}>
                 編集
               </button>
+              <button type="button" className={`text-sm underline text-[#1a3060] ${focusRing}`} onClick={() => show({ kind: "copy", id: selected.id })}>
+                複製
+              </button>
               <button type="button" className={`text-sm underline text-red-700 ${focusRing}`} onClick={() => handleDelete(selected)}>
                 削除
               </button>
@@ -204,11 +205,12 @@ export default function ProDashboard({ accountId }: { accountId: string }) {
           </section>
         )}
 
-        {(panel.kind === "new" || (panel.kind === "edit" && selected)) && (
+        {(panel.kind === "new" || ((panel.kind === "edit" || panel.kind === "copy") && selected)) && (
           <section className="rounded-xl border border-gray-200 p-4">
             <EventForm
-              key={panel.kind === "edit" ? `edit-${panel.id}` : `new-${panel.date ?? ""}`}
+              key={panel.kind === "new" ? `new-${panel.date ?? ""}` : `${panel.kind}-${panel.id}`}
               initial={panel.kind === "edit" ? selected : undefined}
+              template={panel.kind === "copy" ? selected : undefined}
               defaultDate={panel.kind === "new" ? panel.date : undefined}
               skiAreas={skiAreas}
               onSaved={(saved) => {
@@ -223,7 +225,6 @@ export default function ProDashboard({ accountId }: { accountId: string }) {
         )}
       </div>
 
-      <ReceiverSetting />
     </div>
   );
 }

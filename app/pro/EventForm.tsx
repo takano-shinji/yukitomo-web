@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
 import type { SkiArea } from "@/lib/api";
 import { authedFetch } from "./session";
@@ -16,30 +16,56 @@ const DEFAULT_FIELDS: ApplyField[] = [
 
 type Props = {
   initial?: ProSchedule;
+  /** 複製するとき、中身をコピーする元のイベント（日にちはコピーしない） */
+  template?: ProSchedule;
   defaultDate?: string;
   skiAreas: SkiArea[];
   onSaved: (saved: ProSchedule) => void;
   onCancel: () => void;
 };
 
-export default function EventForm({ initial, defaultDate, skiAreas, onSaved, onCancel }: Props) {
+export default function EventForm({ initial, template, defaultDate, skiAreas, onSaved, onCancel }: Props) {
   const today = new Date().toISOString().slice(0, 10);
-  const [eventName, setEventName] = useState(initial?.eventName ?? "");
+  const [eventName, setEventName] = useState((initial ?? template)?.eventName ?? "");
   const [startDate, setStartDate] = useState(initial?.startDate ?? defaultDate ?? today);
   const [endDate, setEndDate] = useState(initial?.endDate ?? defaultDate ?? today);
-  const [skiAreaId, setSkiAreaId] = useState(initial?.skiAreaId ?? "");
-  const [skiQuery, setSkiQuery] = useState(initial?.skiAreaName ?? "");
-  const [freeSkiAreaName, setFreeSkiAreaName] = useState(initial?.freeSkiAreaName ?? "");
-  const [contactAddress, setContactAddress] = useState(initial?.contactAddress ?? "");
-  const [comment, setComment] = useState(initial?.comment ?? "");
-  const [isOpen, setIsOpen] = useState(initial?.isOpen ?? true);
-  const [capacity, setCapacity] = useState(initial?.capacity != null ? String(initial.capacity) : "");
-  const [paymentType, setPaymentType] = useState(initial?.paymentType ?? 1);
-  const [paymentNote, setPaymentNote] = useState(initial?.paymentNote ?? "");
-  const [fields, setFields] = useState<ApplyField[]>(initial ? initial.applyFields : DEFAULT_FIELDS);
+  const [skiAreaId, setSkiAreaId] = useState((initial ?? template)?.skiAreaId ?? "");
+  const [skiQuery, setSkiQuery] = useState((initial ?? template)?.skiAreaName ?? "");
+  const [freeSkiAreaName, setFreeSkiAreaName] = useState((initial ?? template)?.freeSkiAreaName ?? "");
+  const [contactAddress, setContactAddress] = useState((initial ?? template)?.contactAddress ?? "");
+  const [comment, setComment] = useState((initial ?? template)?.comment ?? "");
+  const [isOpen, setIsOpen] = useState((initial ?? template)?.isOpen ?? true);
+  const [capacity, setCapacity] = useState((initial ?? template)?.capacity != null ? String((initial ?? template)!.capacity) : "");
+  const [paymentType, setPaymentType] = useState((initial ?? template)?.paymentType ?? 1);
+  const [paymentNote, setPaymentNote] = useState((initial ?? template)?.paymentNote ?? "");
+  const [fields, setFields] = useState<ApplyField[]>((initial ?? template)?.applyFields ?? DEFAULT_FIELDS);
   const [newField, setNewField] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [recent, setRecent] = useState<ProSchedule[]>([]);
+
+  // 新しく作るときだけ、複製元に選べる最近のイベントを読む
+  useEffect(() => {
+    if (initial) return;
+    authedFetch("/api/pro/getRecentScheduleList").then(({ status, data }) => {
+      if (status === 200) setRecent((data.scheduleList as ProSchedule[]) ?? []);
+    });
+  }, [initial]);
+
+  /** 選んだイベントの中身をフォームに入れる（日にちはそのまま） */
+  function applyTemplate(t: ProSchedule) {
+    setEventName(t.eventName);
+    setSkiAreaId(t.skiAreaId ?? "");
+    setSkiQuery(t.skiAreaName ?? "");
+    setFreeSkiAreaName(t.freeSkiAreaName ?? "");
+    setContactAddress(t.contactAddress ?? "");
+    setComment(t.comment ?? "");
+    setIsOpen(t.isOpen);
+    setCapacity(t.capacity != null ? String(t.capacity) : "");
+    setPaymentType(t.paymentType);
+    setPaymentNote(t.paymentNote ?? "");
+    setFields(t.applyFields ?? []);
+  }
 
   const selectedSki = skiAreas.find((s) => s.id === skiAreaId);
   const skiCandidates = useMemo(() => {
@@ -92,7 +118,29 @@ export default function EventForm({ initial, defaultDate, skiAreas, onSaved, onC
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
-      <h2 className="text-lg font-bold text-[#3d3d3d]">{initial ? "イベントを編集" : "イベントを作る"}</h2>
+      <h2 className="text-lg font-bold text-[#3d3d3d]">{initial ? "イベントを編集" : template ? "イベントを複製して作る" : "イベントを作る"}</h2>
+
+      {!initial && recent.length > 0 && (
+        <label className="flex flex-col gap-1 rounded-lg bg-[#f0f4fa] p-3 text-sm text-[#3d3d3d]">
+          これまでのイベントから複製（任意。日にち以外の中身をコピーします）
+          <select
+            className={inputCls}
+            defaultValue={template?.id ?? ""}
+            onChange={(e) => {
+              const t = recent.find((r) => r.id === e.target.value);
+              if (t) applyTemplate(t);
+            }}
+          >
+            <option value="">選ばない</option>
+            {recent.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.startDate.replace(/-/g, "/")} {r.eventName}
+                {r.isOpen ? "" : "（非公開）"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <label className={labelCls}>
         イベント名（カレンダーに出ます）

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -9,6 +10,7 @@ import type { DatesSetArg, EventClickArg } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
 import type { ProCalendar, ProCalendarSchedule } from "@/lib/api";
+import { saveApplyDone } from "./applyDone";
 
 const RECEIVER_URL = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
 const PAYMENT_LABELS: Record<number, string> = { 1: "現地払い", 2: "事前払い" };
@@ -162,6 +164,8 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
         {selected && (
           <EventDetail
             key={selected.id}
+            accountId={accountId}
+            accountName={initial.accountName}
             schedule={selected}
             receiverUrl={receiverUrl}
             remaining={remaining(selected)}
@@ -174,22 +178,28 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
 }
 
 function EventDetail({
+  accountId,
+  accountName,
   schedule: s,
   receiverUrl,
   remaining,
   onSubmitted,
 }: {
+  accountId: string;
+  accountName: string;
   schedule: ProCalendarSchedule;
   receiverUrl: string;
   remaining: number | null;
   onSubmitted: () => void;
 }) {
+  const router = useRouter();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [website, setWebsite] = useState("");
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const isFull = remaining === 0;
   const canApply = Boolean(receiverUrl) && s.applyFields.length > 0;
+  const period = s.startDate === s.endDate ? formatDate(s.startDate) : `${formatDate(s.startDate)} 〜 ${formatDate(s.endDate)}`;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -211,9 +221,18 @@ function EventDetail({
       });
       const data = (await res.json()) as { ok: boolean; error?: string; field?: string };
       if (data.ok) {
-        setResult({ ok: true, text: "申し込みました。主催者からの連絡をお待ちください。" });
+        // 完了画面へ。渡すのはイベントの情報だけで、入力された個人情報は渡さない
+        saveApplyDone({
+          accountName,
+          eventName: s.eventName,
+          period,
+          place: `${s.skiAreaName ?? ""}${s.freeSkiAreaName ? `（${s.freeSkiAreaName}）` : ""}`,
+          payment: PAYMENT_LABELS[s.paymentType] ? `${PAYMENT_LABELS[s.paymentType]}${s.paymentNote ? `（${s.paymentNote}）` : ""}` : "",
+          contact: s.contactAddress,
+        });
         setAnswers({});
-        onSubmitted();
+        router.push(`/pros/${accountId}/thanks`);
+        return;
       } else {
         const base = SUBMIT_ERRORS[data.error ?? ""] ?? "申し込めませんでした。もう一度お試しください。";
         setResult({ ok: false, text: data.field ? `${base}（${data.field}）` : base });
@@ -226,7 +245,6 @@ function EventDetail({
     }
   }
 
-  const period = s.startDate === s.endDate ? formatDate(s.startDate) : `${formatDate(s.startDate)} 〜 ${formatDate(s.endDate)}`;
 
   return (
     <section className="rounded-xl border border-gray-200 p-4 md:p-6 flex flex-col gap-4">

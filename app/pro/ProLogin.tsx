@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
-import ProDashboard from "./ProDashboard";
+import ProAdmin from "./ProAdmin";
 import { isDevLogin, useProSession } from "./session";
 
 /** Firebase のエラーを日本語に */
@@ -94,7 +94,7 @@ export default function ProLogin() {
           {signOutLink}
         </div>
         {state.me.isPro ? (
-          <ProDashboard accountId={state.me.accountId} />
+          <ProAdmin accountId={state.me.accountId} />
         ) : (
           <p className="text-sm text-[#3d3d3d]">
             このページはプロアカウントの方向けです。利用をご希望の方は運営までお問い合わせください。

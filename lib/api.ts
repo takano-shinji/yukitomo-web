@@ -18,11 +18,18 @@ export type WebApiError = { errorCode: string; message?: string; field?: string 
 export const PRO_ACTIONS = {
   getSetting: "GET",
   getScheduleList: "GET",
+  getRecentScheduleList: "GET",
   getSchedule: "GET",
   updReceiverUrl: "POST",
   regSchedule: "POST",
   updSchedule: "POST",
   delSchedule: "POST",
+  getPage: "GET",
+  updPage: "POST",
+  getLessonList: "GET",
+  regLesson: "POST",
+  updLesson: "POST",
+  delLesson: "POST",
 } as const;
 export type ProAction = keyof typeof PRO_ACTIONS;
 
@@ -95,6 +102,50 @@ export async function getProCalendar(accountId: string, month: string): Promise<
   try {
     const q = new URLSearchParams({ accountId, month });
     const res = await fetch(`${API_BASE_URL}/web/getProCalendar?${q.toString()}`, { next: { revalidate: 30 } });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export type ProFaq = { q: string; a: string };
+export type ProLesson = {
+  id: string;
+  title: string;
+  lessonType: string;
+  description: string;
+  place: string;
+  timeText: string;
+  target: string;
+  priceText: string;
+  sort: number;
+};
+export type ProPublicPage = {
+  accountId: string;
+  accountName: string;
+  thumbnailUrl?: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  twitterUrl?: string;
+  youtubeUrl?: string;
+  tikTokUrl?: string;
+  activityArea: string;
+  career: string;
+  greeting: string;
+  videoUrl?: string;
+  lineUrl?: string;
+  receiverUrl?: string;
+  faq: ProFaq[];
+  lessonList: ProLesson[];
+};
+
+/** GET /web/getProPage（認証不要）。プロの公開ページ（LP）の中身。プロでなければ null */
+export async function getProPage(accountId: string): Promise<ProPublicPage | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/web/getProPage?accountId=${encodeURIComponent(accountId)}`, {
+      next: { revalidate: 30 },
+    });
     if (!res.ok) return null;
     return await res.json();
   } catch {

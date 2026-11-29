@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { searchGroups } from "@/lib/api";
 import { HERO_BG, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { FAQS } from "@/lib/faq";
+import { GUIDES, GUIDE_INDEX_TITLE } from "@/lib/guides";
+import Link from "next/link";
 import JsonLd from "@/app/components/JsonLd";
 import GroupsSection from "@/app/components/GroupsSection";
 import AppBadges from "@/app/components/AppBadges";
@@ -233,6 +235,25 @@ export default async function Home() {
       </section>
 
       <FaqSection />
+
+      {/* 記事へのリンク（控えめに置く） */}
+      <section className="py-10 px-6 md:px-12 bg-white border-t border-gray-100">
+        <div className="max-w-2xl mx-auto flex flex-col gap-3">
+          <h2 className="text-sm font-bold text-[#3d3d3d]">{GUIDE_INDEX_TITLE}</h2>
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {GUIDES.map((g) => (
+              <li key={g.slug}>
+                <Link href={`/guide/${g.slug}`} className="text-[#1a3060] hover:underline">
+                  {g.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link href="/guide" className="text-xs text-gray-500 hover:underline w-fit">
+            記事の一覧を見る →
+          </Link>
+        </div>
+      </section>
 
       {/* Section 5: CTA */}
       <section className="py-16 px-6 md:px-12 bg-white">

@@ -7,6 +7,7 @@ const LINK_GROUPS: { title: string; links: { label: string; href: string; extern
     links: [
       { label: "グループ一覧", href: "/#groups" },
       { label: "都道府県から探す", href: "/#prefectures" },
+      { label: "スキー・スノボ仲間探しガイド", href: "/guide" },
     ],
   },
   {

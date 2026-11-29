@@ -4,6 +4,7 @@ import { SITE_URL } from "@/lib/site";
 import { prefecturePath } from "@/lib/prefectures";
 import { PRODUCTS } from "@/lib/shop/products";
 import { BRANDS, brandSlug } from "@/lib/shop/brands";
+import { GUIDES } from "@/lib/guides";
 
 export const dynamic = "force-dynamic";
 
@@ -35,5 +36,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/shop/tokushoho` },
     { url: `${SITE_URL}/privacy` },
     { url: `${SITE_URL}/banner` },
+    { url: `${SITE_URL}/guide` },
+    ...GUIDES.map((g) => ({ url: `${SITE_URL}/guide/${g.slug}`, lastModified: g.updatedAt ?? g.publishedAt })),
   ];
 }

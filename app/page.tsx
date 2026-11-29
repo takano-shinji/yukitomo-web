@@ -51,24 +51,47 @@ export default async function Home() {
   return (
     <main className="flex flex-col">
       <JsonLd data={jsonLd} />
-      {/* Section 1: キャッチコピー */}
-      <section className="relative min-h-screen flex flex-col items-center justify-center text-center px-6 md:px-12 bg-white">
-        <img src="/雪ともロゴ.png" alt="雪とも" className="w-32 md:w-40 mb-8 md:mb-10" />
-        {/* 見た目はキャッチコピーが大きいまま。検索語を含む一文を見出し（h1）にする */}
-        <p className="text-xl md:text-2xl lg:text-3xl font-bold text-[#3d3d3d] mb-6 md:mb-8 leading-relaxed">
-          一人で滑るよりも、みんなで滑る方がもっと楽しい！
-        </p>
-        <h1 className="text-sm md:text-base font-normal text-[#3d3d3d] mb-3">
-          全国のスキー・スノボサークル、クラブチームが集結。
-        </h1>
-        <p className="text-sm md:text-base text-[#3d3d3d] mb-10 md:mb-12">
-          あなたのレベルやホームゲレンデに合わせて、
-          <br />
-          最高の「雪とも」が見つかる。
-        </p>
+      {/* ヒーロー：初めて来た人に「何ができるか」を最初に伝え、下にグループ一覧の頭が見える高さにする */}
+      <section
+        className="relative min-h-[62vh] md:min-h-[72vh] flex flex-col items-center justify-center text-center text-white px-6 md:px-12 py-16"
+        style={{ backgroundImage: `url(${HERO_BG})`, backgroundSize: "cover", backgroundPosition: "center" }}
+      >
+        <div className="absolute inset-0 bg-gradient-to-b from-[#14264d]/70 via-[#14264d]/55 to-[#14264d]/75" />
+        <div className="relative z-10 max-w-2xl flex flex-col items-center gap-5 md:gap-6">
+          <p className="text-xs md:text-sm tracking-widest text-white/85">
+            一人で滑るよりも、みんなで滑る方がもっと楽しい！
+          </p>
+          <h1 className="text-[28px] md:text-5xl font-bold leading-snug md:leading-tight drop-shadow-sm">
+            スキー・スノボの
+            <br />
+            サークル・仲間が
+            <br className="md:hidden" />
+            見つかる
+          </h1>
+          <p className="text-sm md:text-lg text-white/90 leading-relaxed">
+            全国のサークル、クラブチームから、
+            <br className="md:hidden" />
+            レベルやホームゲレンデで探せます。
+          </p>
+          <div className="flex flex-col sm:flex-row items-center gap-3 mt-2">
+            <a
+              href="#groups"
+              className="bg-white text-[#14264d] font-bold rounded-full px-8 py-3 shadow-lg hover:bg-white/90 transition-colors"
+            >
+              グループを探す
+            </a>
+            <a
+              href="#prefectures"
+              className="border border-white/70 text-white font-bold rounded-full px-8 py-3 hover:bg-white/10 transition-colors"
+            >
+              都道府県から探す
+            </a>
+          </div>
+          <p className="text-xs text-white/70">アプリの利用・グループの閲覧は無料です</p>
+        </div>
       </section>
 
-      <GroupsSection groups={groups} heroBg={HERO_BG} />
+      <GroupsSection groups={groups} />
 
       <PrefectureLinks
         availableNames={

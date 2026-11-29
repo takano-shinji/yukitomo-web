@@ -59,7 +59,7 @@ function LocationTags({
   );
 }
 
-export default function GroupsSection({ groups, heroBg }: { groups: GroupSearchModel[]; heroBg: string }) {
+export default function GroupsSection({ groups }: { groups: GroupSearchModel[] }) {
   const [selectedLocation, setSelectedLocation] = useState("");
   const [visibleCount, setVisibleCount] = useState(TOP_LIMIT);
   const listRef = useRef<HTMLElement>(null);
@@ -110,24 +110,8 @@ export default function GroupsSection({ groups, heroBg }: { groups: GroupSearchM
 
   return (
     <>
-      {/* Section 2: フォト背景 + タグ絞り込み */}
-      <section
-        className="relative min-h-screen flex flex-col items-center justify-center text-center text-white px-8"
-        style={{
-          backgroundImage: `url(${heroBg})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        }}
-      >
-        <div className="absolute inset-0 bg-black/0" />
-        <div className="relative z-10 flex flex-col items-center gap-6">
-          <h2 className="text-3xl md:text-5xl font-bold tracking-wide">Make YUKITOMO</h2>
-          <p className="text-sm md:text-base tracking-widest">ー &ldquo;雪とも&rdquo;と最高の思い出を作ろうー</p>
-        </div>
-      </section>
-
       {/* グループ一覧 */}
-      <section id="groups" ref={listRef} className="py-12 px-4 md:px-8" style={{ backgroundColor: "#8090a8" }}>
+      <section id="groups" ref={listRef} className="py-12 px-4 md:px-8 scroll-mt-14" style={{ backgroundColor: "#8090a8" }}>
         {groups.length === 0 ? (
           <div className="max-w-2xl mx-auto bg-white rounded-xl px-6 py-12 flex flex-col items-center gap-6 text-center shadow-sm">
             <h3 className="text-lg md:text-xl font-bold text-[#1a1a1a]">

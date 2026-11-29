@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { IconCalendarEvent } from "@tabler/icons-react";
+import { IconCalendarEvent, IconChevronDown } from "@tabler/icons-react";
 import AppBadges from "@/app/components/AppBadges";
 import { REGION_GROUPS } from "@/lib/prefectures";
 import { PREFECTURE_LABEL, scheduleLocation, type GroupSearchModel } from "@/lib/types";
@@ -61,6 +61,8 @@ function LocationTags({
 
 export default function GroupsSection({ groups }: { groups: GroupSearchModel[] }) {
   const [selectedLocation, setSelectedLocation] = useState("");
+  /** 絞り込みボタンが多いので、普段は閉じてグループのカードを先に見せる */
+  const [filterOpen, setFilterOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(TOP_LIMIT);
   const listRef = useRef<HTMLElement>(null);
   const [today] = useState(() => Date.now());
@@ -101,6 +103,7 @@ export default function GroupsSection({ groups }: { groups: GroupSearchModel[] }
   function handleSelect(loc: string) {
     setSelectedLocation(loc);
     setVisibleCount(TOP_LIMIT);
+    setFilterOpen(false);
     if (loc) {
       setTimeout(() => {
         listRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -126,18 +129,34 @@ export default function GroupsSection({ groups }: { groups: GroupSearchModel[] }
           </div>
         ) : (
           <div className="max-w-2xl mx-auto flex flex-col gap-5">
-            <div className="flex flex-col items-center gap-3">
-              <div className="flex flex-col items-center gap-1 text-white/70">
-                <span className="text-xs tracking-widest">グループを探す</span>
-                <span className="animate-bounce text-lg">↓</span>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg md:text-xl font-bold text-white tracking-wide">グループ一覧</h2>
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen((open) => !open)}
+                  aria-expanded={filterOpen}
+                  aria-controls="group-filter"
+                  className="inline-flex items-center gap-1.5 bg-white text-[#1a3060] text-sm font-bold px-4 py-2 rounded-full shadow-sm hover:bg-white/90 transition-colors"
+                >
+                  {selectedLocation ? `絞り込み：${selectedLocation}` : "地方・都道府県で絞り込む"}
+                  <IconChevronDown
+                    size={16}
+                    stroke={2.5}
+                    className={`transition-transform ${filterOpen ? "rotate-180" : ""}`}
+                  />
+                </button>
               </div>
-              <p className="text-sm text-white/80">地方・都道府県で絞り込む</p>
-              <LocationTags
-                locations={locations}
-                selected={selectedLocation}
-                onChange={handleSelect}
-                theme="dark"
-              />
+              {filterOpen && (
+                <div id="group-filter" className="bg-white/10 rounded-xl p-4">
+                  <LocationTags
+                    locations={locations}
+                    selected={selectedLocation}
+                    onChange={handleSelect}
+                    theme="dark"
+                  />
+                </div>
+              )}
             </div>
             {selectedLocation && (
               <div className="text-center">

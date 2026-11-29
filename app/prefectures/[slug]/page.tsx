@@ -4,7 +4,7 @@ import Link from "next/link";
 import { searchAllGroups, searchGroups } from "@/lib/api";
 import { PREFECTURE_LIST, prefectureBySlug } from "@/lib/prefectures";
 import { PREFECTURE_LABEL, scheduleLocation, type GroupSearchModel } from "@/lib/types";
-import { HERO_BG, SITE_NAME, SITE_URL } from "@/lib/site";
+import { HERO_BG, HOME_LINK_LABEL, SITE_NAME, SITE_URL } from "@/lib/site";
 import JsonLd from "@/app/components/JsonLd";
 import AppBadges from "@/app/components/AppBadges";
 import PrefectureLinks from "@/app/components/PrefectureLinks";
@@ -81,7 +81,7 @@ export default async function PrefecturePage({
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: SITE_NAME, item: SITE_URL },
+          { "@type": "ListItem", position: 1, name: HOME_LINK_LABEL, item: SITE_URL },
           { "@type": "ListItem", position: 2, name: `${pref.name}のスキー・スノボサークル`, item: pageUrl },
         ],
       },
@@ -106,7 +106,7 @@ export default async function PrefecturePage({
         <div className="max-w-2xl mx-auto flex flex-col gap-5">
           <nav aria-label="パンくずリスト" className="text-xs text-white/70">
             <Link href="/" className="hover:underline">
-              {SITE_NAME}
+              {HOME_LINK_LABEL}
             </Link>
             <span className="mx-2">›</span>
             <span>{pref.name}</span>

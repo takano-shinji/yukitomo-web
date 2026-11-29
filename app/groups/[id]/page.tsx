@@ -8,7 +8,7 @@ import {
   scheduleLocation,
   type GroupNextScheduleModel,
 } from "@/lib/types";
-import { HERO_BG, SITE_NAME, SITE_URL } from "@/lib/site";
+import { HERO_BG, HOME_LINK_LABEL, SITE_NAME, SITE_URL } from "@/lib/site";
 import JsonLd from "@/app/components/JsonLd";
 import { prefecturePath } from "@/lib/prefectures";
 import OwnerCta from "./OwnerCta";
@@ -107,7 +107,7 @@ export default async function GroupPage({
 
   // トップ → 都道府県ページ → グループ の順。都道府県が不明なら2階層にする
   const breadcrumb = [
-    { name: SITE_NAME, url: SITE_URL },
+    { name: HOME_LINK_LABEL, url: SITE_URL },
     ...(prefectureName && prefectureHref
       ? [{ name: `${prefectureName}のスキー・スノボサークル`, url: `${SITE_URL}${prefectureHref}` }]
       : []),
@@ -157,7 +157,7 @@ export default async function GroupPage({
             href="/"
             className="flex items-center gap-1 bg-black/40 backdrop-blur-sm text-white text-sm px-3 py-1.5 rounded-full hover:bg-black/60 transition-colors"
           >
-            ← トップに戻る
+            ← {HOME_LINK_LABEL}
           </Link>
         </div>
         {/* 中央のグループ情報パネル */}
@@ -196,7 +196,7 @@ export default async function GroupPage({
       <div className="max-w-2xl mx-auto px-4 md:px-6 py-8 flex flex-col gap-8">
         <nav aria-label="パンくずリスト" className="text-xs text-gray-400 -mb-2">
           <Link href="/" className="hover:underline">
-            {SITE_NAME}
+            {HOME_LINK_LABEL}
           </Link>
           {prefectureName && prefectureHref && (
             <>

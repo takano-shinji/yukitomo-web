@@ -54,12 +54,13 @@ export default async function Home() {
       {/* Section 1: キャッチコピー */}
       <section className="relative min-h-screen flex flex-col items-center justify-center text-center px-6 md:px-12 bg-white">
         <img src="/雪ともロゴ.png" alt="雪とも" className="w-32 md:w-40 mb-8 md:mb-10" />
-        <h1 className="text-xl md:text-2xl lg:text-3xl font-bold text-[#3d3d3d] mb-6 md:mb-8 leading-relaxed">
+        {/* 見た目はキャッチコピーが大きいまま。検索語を含む一文を見出し（h1）にする */}
+        <p className="text-xl md:text-2xl lg:text-3xl font-bold text-[#3d3d3d] mb-6 md:mb-8 leading-relaxed">
           一人で滑るよりも、みんなで滑る方がもっと楽しい！
-        </h1>
-        <p className="text-sm md:text-base text-[#3d3d3d] mb-3">
-          全国のスキー・スノボサークル、クラブチームが集結。
         </p>
+        <h1 className="text-sm md:text-base font-normal text-[#3d3d3d] mb-3">
+          全国のスキー・スノボサークル、クラブチームが集結。
+        </h1>
         <p className="text-sm md:text-base text-[#3d3d3d] mb-10 md:mb-12">
           あなたのレベルやホームゲレンデに合わせて、
           <br />
@@ -85,8 +86,8 @@ export default async function Home() {
           </h2>
           <div className="flex flex-col gap-4 text-sm md:text-base text-[#3d3d3d] leading-loose">
             <p>
-              「雪とも」は、全国のスキー・スノーボードのサークル、クラブチームと、一緒に滑る仲間を探している人をつなぐサービスです。
-              一人で滑るのも楽しいけれど、仲間と滑ればもっと楽しい。そんな思いから、グループ探しをもっと気軽にしました。
+              「雪とも」は、全国のスキー・スノーボードのサークル、クラブチームと、一緒に滑る仲間や友達を探している人をつなぐ、スキー・スノボの仲間探しアプリです。
+              一人で滑るのも楽しいけれど、仲間と滑ればもっと楽しい。そんな思いから、ウィンタースポーツのグループ探しをもっと気軽にしました。
             </p>
             <p>
               グループは、所在地（都道府県）やレベルで探せます。「初心者歓迎」「オールレベル」「中上級者中心」といったレベルの目安や、
@@ -103,6 +104,7 @@ export default async function Home() {
             <h3 className="font-bold text-[#1a1a1a]">こんな方におすすめです</h3>
             <ul className="list-disc pl-5 text-sm text-[#3d3d3d] leading-loose">
               <li>一緒に滑る仲間がいなくて、一人でゲレンデに行くことが多い方</li>
+              <li>社会人になって、一緒にスキーやスノボに行く友達が減った方</li>
               <li>初心者でも気軽に参加できるサークルを探している方</li>
               <li>ホームゲレンデが同じ、近い仲間を見つけたい方</li>
               <li>スキー・スノボの仲間を募集したい、サークルやチームのオーナーの方</li>

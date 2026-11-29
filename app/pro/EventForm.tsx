@@ -45,6 +45,16 @@ export default function EventForm({ initial, template, defaultDate, skiAreas, on
   const [recent, setRecent] = useState<ProSchedule[]>([]);
   const [lessons, setLessons] = useState<ProLesson[]>([]);
   const [lessonId, setLessonId] = useState((initial ?? template)?.lessonId ?? "");
+  const [visibility, setVisibility] = useState<"event" | "group">((initial ?? template)?.visibility ?? "event");
+  const [groupId, setGroupId] = useState((initial ?? template)?.groupId ?? "");
+  const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+
+  // メンバー先行の公開先に選べるグループ（自分がオーナーのもの）
+  useEffect(() => {
+    authedFetch("/api/pro/getMyGroupList").then(({ status, data }) => {
+      if (status === 200) setGroups((data.groupList as { id: string; name: string }[]) ?? []);
+    });
+  }, []);
 
   // レッスンメニュー（どのレッスンの日程かを選ぶ）
   useEffect(() => {
@@ -65,6 +75,8 @@ export default function EventForm({ initial, template, defaultDate, skiAreas, on
   function applyTemplate(t: ProSchedule) {
     setEventName(t.eventName);
     setLessonId(t.lessonId ?? "");
+    setVisibility(t.visibility ?? "event");
+    setGroupId(t.groupId ?? "");
     setSkiAreaId(t.skiAreaId ?? "");
     setSkiQuery(t.skiAreaName ?? "");
     setFreeSkiAreaName(t.freeSkiAreaName ?? "");
@@ -102,6 +114,8 @@ export default function EventForm({ initial, template, defaultDate, skiAreas, on
     const body = {
       id: initial?.id,
       lessonId,
+      visibility,
+      groupId: visibility === "group" ? groupId : "",
       eventName,
       startDate,
       endDate,
@@ -303,6 +317,47 @@ export default function EventForm({ initial, template, defaultDate, skiAreas, on
             追加
           </button>
         </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2 text-sm text-[#3d3d3d]">
+        <legend className="mb-1">公開のしかた</legend>
+        <label className="flex items-start gap-2">
+          <input type="radio" name="visibility" checked={visibility === "event"} onChange={() => setVisibility("event")} className="mt-1" />
+          <span>
+            イベント（誰でも）
+            <span className="block text-xs text-gray-500">公開ページに出て、誰でも申し込めます。</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input
+            type="radio"
+            name="visibility"
+            checked={visibility === "group"}
+            disabled={groups.length === 0}
+            onChange={() => {
+              setVisibility("group");
+              if (!groupId && groups[0]) setGroupId(groups[0].id);
+            }}
+            className="mt-1"
+          />
+          <span>
+            グループのメンバー先行
+            <span className="block text-xs text-gray-500">
+              {groups.length === 0
+                ? "あなたがオーナーの雪ともグループがないため、選べません。"
+                : "公開ページには出ません。残り枠があるときは、あとで「一般公開にする」を押すと誰でも申し込めるようになります。"}
+            </span>
+          </span>
+        </label>
+        {visibility === "group" && groups.length > 0 && (
+          <select className={inputCls} value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="メンバー先行にするグループ">
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        )}
       </fieldset>
 
       <label className="flex items-center gap-2 text-sm text-[#3d3d3d]">

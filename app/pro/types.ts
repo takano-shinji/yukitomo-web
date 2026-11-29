@@ -16,6 +16,10 @@ export type ProSchedule = {
   lessonId?: string;
   lessonTitle?: string;
   lessonColor?: string;
+  /** event: 誰でも / group: グループのメンバー先行 */
+  visibility: "event" | "group";
+  groupId?: string;
+  groupName?: string;
   applyFields: ApplyField[];
   paymentType: number;
   paymentNote: string;
@@ -60,6 +64,8 @@ export const FIELD_LABELS: Record<string, string> = {
   id: "レッスン",
   lessonId: "レッスンメニュー",
   color: "色",
+  visibility: "公開のしかた",
+  groupId: "グループ（あなたがオーナーのグループ）",
   replyTemplate: "返信メールの文面",
   defaultReplyTemplate: "共通の返信メールの文面",
 };

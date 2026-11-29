@@ -84,6 +84,18 @@ export default function ProDashboard() {
     show({ kind: "day", date: arg.dateStr });
   }
 
+  async function handleOpen(s: ProSchedule) {
+    if (!window.confirm(`「${s.eventName}」を一般公開にします。公開ページに出て、誰でも申し込めるようになります。よろしいですか？`)) return;
+    const { status, data } = await authedFetch(`/api/pro/openSchedule?id=${encodeURIComponent(s.id)}`, { method: "POST" });
+    if (status === 200) {
+      const saved = data as unknown as ProSchedule;
+      setSchedules((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));
+      setMessage(saved.isOpen ? "一般公開にしました。" : "一般公開にしました（イベント自体が非公開なので、まだ公開ページには出ません）。");
+    } else {
+      setMessage(errorMessage(data));
+    }
+  }
+
   async function handleDelete(s: ProSchedule) {
     if (!window.confirm(`「${s.eventName}」を削除します。元に戻せません。よろしいですか？`)) return;
     const { status, data } = await authedFetch(`/api/pro/delSchedule?id=${encodeURIComponent(s.id)}`, { method: "POST" });
@@ -130,7 +142,7 @@ export default function ProDashboard() {
           headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
           events={schedules.map((s) => ({
             id: s.id,
-            title: s.isOpen ? s.eventName : `🔒 ${s.eventName}`,
+            title: `${s.isOpen ? "" : "🔒 "}${s.visibility === "group" ? "👥 " : ""}${s.eventName}`,
             start: s.startDate,
             end: nextDay(s.endDate),
             allDay: true,
@@ -193,9 +205,24 @@ export default function ProDashboard() {
               <dt className="text-gray-500">申込で聞く項目</dt>
               <dd>{selected.applyFields.length ? selected.applyFields.map((f) => f.label + (f.required ? "（必須）" : "")).join("、") : "—"}</dd>
               <dt className="text-gray-500">公開</dt>
-              <dd>{selected.isOpen ? "公開中" : "非公開（自分だけ）"}</dd>
+              <dd>
+                {!selected.isOpen
+                  ? "非公開（自分だけ）"
+                  : selected.visibility === "group"
+                    ? `メンバー先行（${selected.groupName ?? "グループ"}）`
+                    : "公開中（誰でも）"}
+              </dd>
             </dl>
             {selected.comment && <p className="whitespace-pre-wrap text-sm text-[#3d3d3d]">{selected.comment}</p>}
+            {selected.visibility === "group" && (
+              <button
+                type="button"
+                className={btnPrimary.replace("w-full", "w-full sm:w-auto sm:px-6")}
+                onClick={() => handleOpen(selected)}
+              >
+                一般公開にする（誰でも申し込めるように）
+              </button>
+            )}
             <div className="flex gap-4">
               <button type="button" className={`text-sm underline text-[#1a3060] ${focusRing}`} onClick={() => show({ kind: "edit", id: selected.id })}>
                 編集

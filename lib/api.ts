@@ -24,6 +24,8 @@ export const PRO_ACTIONS = {
   regSchedule: "POST",
   updSchedule: "POST",
   delSchedule: "POST",
+  getMyGroupList: "GET",
+  openSchedule: "POST",
   getPage: "GET",
   updPage: "POST",
   getLessonList: "GET",

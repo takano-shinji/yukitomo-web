@@ -8,7 +8,7 @@ import jaLocale from "@fullcalendar/core/locales/ja";
 import type { DatesSetArg, EventClickArg } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
-import type { SkiArea } from "@/lib/api";
+import { lessonColorOrDefault, lessonTextColor, type SkiArea } from "@/lib/api";
 import EventForm from "./EventForm";
 import { authedFetch } from "./session";
 import { errorMessage, PAYMENT_LABELS, type ProSchedule } from "./types";
@@ -134,7 +134,10 @@ export default function ProDashboard() {
             start: s.startDate,
             end: nextDay(s.endDate),
             allDay: true,
-            color: s.isOpen ? "#1a3060" : "#9aa0a6",
+            // レッスン（プラン）ごとの色。非公開は薄くする
+            color: lessonColorOrDefault(s.lessonColor),
+            textColor: lessonTextColor(s.lessonColor),
+            classNames: s.isOpen ? [] : ["opacity-50"],
           }))}
           datesSet={onDatesSet}
           eventClick={onEventClick}
@@ -171,6 +174,8 @@ export default function ProDashboard() {
             <dl className="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-2 text-sm">
               <dt className="text-gray-500">日にち</dt>
               <dd>{selected.startDate === selected.endDate ? selected.startDate : `${selected.startDate} 〜 ${selected.endDate}`}</dd>
+              <dt className="text-gray-500">レッスン</dt>
+              <dd>{selected.lessonTitle || "—"}</dd>
               <dt className="text-gray-500">スキー場</dt>
               <dd>
                 {selected.skiAreaName}

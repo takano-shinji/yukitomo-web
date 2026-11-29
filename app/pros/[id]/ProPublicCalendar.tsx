@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -9,7 +9,7 @@ import jaLocale from "@fullcalendar/core/locales/ja";
 import type { DatesSetArg, EventClickArg } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
-import type { ProCalendar, ProCalendarSchedule } from "@/lib/api";
+import { FULL_COLOR, lessonColorOrDefault, lessonTextColor, type ProCalendar, type ProCalendarSchedule } from "@/lib/api";
 import { saveApplyDone } from "./applyDone";
 
 const RECEIVER_URL = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
@@ -41,11 +41,15 @@ const SUBMIT_ERRORS: Record<string, string> = {
 type Props = { accountId: string; initialMonth: string; initial: ProCalendar };
 
 export default function ProPublicCalendar({ accountId, initialMonth, initial }: Props) {
+  // レッスン紹介の「次の日程」から来たとき（?event=…&date=…）は、その月を開いて詳細を出す
+  const searchParams = useSearchParams();
+  const linkedEvent = /^[0-9]{1,9}$/.test(searchParams.get("event") ?? "") ? searchParams.get("event")! : "";
+  const linkedDate = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(searchParams.get("date") ?? "") ? searchParams.get("date")! : "";
   const [schedules, setSchedules] = useState<ProCalendarSchedule[]>(initial.scheduleList);
   const [receiverUrl] = useState(initial.receiverUrl && RECEIVER_URL.test(initial.receiverUrl) ? initial.receiverUrl : "");
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [countError, setCountError] = useState(false);
-  const [panel, setPanel] = useState<Panel>({ kind: "none" });
+  const [panel, setPanel] = useState<Panel>(linkedEvent ? { kind: "detail", id: linkedEvent } : { kind: "none" });
   const panelRef = useRef<HTMLDivElement>(null);
   const viewMonth = useRef<Date | null>(null);
 
@@ -117,7 +121,7 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
         <FullCalendar
           plugins={[dayGridPlugin, interactionPlugin]}
           initialView="dayGridMonth"
-          initialDate={`${initialMonth}-01`}
+          initialDate={linkedDate || `${initialMonth}-01`}
           locale={jaLocale}
           height="auto"
           dayMaxEvents={3}
@@ -129,7 +133,8 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
             start: s.startDate,
             end: nextDay(s.endDate),
             allDay: true,
-            color: remaining(s) === 0 ? "#9aa0a6" : "#1a3060",
+            color: remaining(s) === 0 ? FULL_COLOR : lessonColorOrDefault(s.lessonColor),
+            textColor: remaining(s) === 0 ? "#ffffff" : lessonTextColor(s.lessonColor),
           }))}
           datesSet={onDatesSet}
           eventClick={(arg: EventClickArg) => {
@@ -250,6 +255,16 @@ function EventDetail({
     <section className="rounded-xl border border-gray-200 p-4 md:p-6 flex flex-col gap-4">
       <h2 className="text-lg md:text-xl font-bold text-[#3d3d3d]">{s.eventName}</h2>
       <dl className="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-2 text-sm">
+        {s.lessonTitle && s.lessonId && (
+          <>
+            <dt className="text-gray-500">レッスン</dt>
+            <dd>
+              <a href={`#lesson-${s.lessonId}`} className="underline text-[#1a3060]">
+                {s.lessonTitle}
+              </a>
+            </dd>
+          </>
+        )}
         <dt className="text-gray-500">日にち</dt>
         <dd>{period}</dd>
         <dt className="text-gray-500">場所</dt>

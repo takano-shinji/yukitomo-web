@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
-import type { SkiArea } from "@/lib/api";
+import type { ProLesson, SkiArea } from "@/lib/api";
 import { authedFetch } from "./session";
 import { errorMessage, PAYMENT_LABELS, type ApplyField, type ProSchedule } from "./types";
 
@@ -43,6 +43,15 @@ export default function EventForm({ initial, template, defaultDate, skiAreas, on
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [recent, setRecent] = useState<ProSchedule[]>([]);
+  const [lessons, setLessons] = useState<ProLesson[]>([]);
+  const [lessonId, setLessonId] = useState((initial ?? template)?.lessonId ?? "");
+
+  // レッスンメニュー（どのレッスンの日程かを選ぶ）
+  useEffect(() => {
+    authedFetch("/api/pro/getLessonList").then(({ status, data }) => {
+      if (status === 200) setLessons((data.lessonList as ProLesson[]) ?? []);
+    });
+  }, []);
 
   // 新しく作るときだけ、複製元に選べる最近のイベントを読む
   useEffect(() => {
@@ -55,6 +64,7 @@ export default function EventForm({ initial, template, defaultDate, skiAreas, on
   /** 選んだイベントの中身をフォームに入れる（日にちはそのまま） */
   function applyTemplate(t: ProSchedule) {
     setEventName(t.eventName);
+    setLessonId(t.lessonId ?? "");
     setSkiAreaId(t.skiAreaId ?? "");
     setSkiQuery(t.skiAreaName ?? "");
     setFreeSkiAreaName(t.freeSkiAreaName ?? "");
@@ -91,6 +101,7 @@ export default function EventForm({ initial, template, defaultDate, skiAreas, on
     setSaving(true);
     const body = {
       id: initial?.id,
+      lessonId,
       eventName,
       startDate,
       endDate,
@@ -141,6 +152,29 @@ export default function EventForm({ initial, template, defaultDate, skiAreas, on
           </select>
         </label>
       )}
+
+      <label className={labelCls}>
+        どのレッスンの日程か（任意）
+        <select
+          className={inputCls}
+          value={lessonId}
+          onChange={(e) => {
+            const id = e.target.value;
+            setLessonId(id);
+            const l = lessons.find((x) => x.id === id);
+            // イベント名が空なら、レッスン名を入れておく
+            if (l && !eventName.trim()) setEventName(l.title);
+          }}
+        >
+          <option value="">選ばない</option>
+          {lessons.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.title}
+            </option>
+          ))}
+        </select>
+        <span className="text-xs text-gray-500">選ぶと、公開ページのレッスン紹介から、この日程に飛べるようになります。</span>
+      </label>
 
       <label className={labelCls}>
         イベント名（カレンダーに出ます）

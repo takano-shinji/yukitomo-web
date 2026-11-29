@@ -63,6 +63,35 @@ export async function callProApi(
 
 export type SkiArea = { id: string; name: string };
 
+/**
+ * レッスン（プラン）の色。原色に近い明るい色。サーバーの LESSON_COLORS と揃える。
+ * text は、その色の上で読みやすい文字の色（明るい色は黒）。
+ */
+export const LESSON_COLORS: { value: string; name: string; text: string }[] = [
+  { value: "#1a3060", name: "紺", text: "#ffffff" },
+  { value: "#ff3b30", name: "赤", text: "#ffffff" },
+  { value: "#ff9500", name: "オレンジ", text: "#1f1f1f" },
+  { value: "#ffcc00", name: "黄", text: "#1f1f1f" },
+  { value: "#34c759", name: "緑", text: "#1f1f1f" },
+  { value: "#32ade6", name: "水色", text: "#1f1f1f" },
+  { value: "#007aff", name: "青", text: "#ffffff" },
+  { value: "#af52de", name: "紫", text: "#ffffff" },
+  { value: "#ff2d55", name: "ピンク", text: "#ffffff" },
+];
+export const DEFAULT_LESSON_COLOR = "#1a3060";
+/** 満員のときの色 */
+export const FULL_COLOR = "#9aa0a6";
+
+/** その色の上で読みやすい文字の色 */
+export function lessonTextColor(color?: string): string {
+  return LESSON_COLORS.find((c) => c.value === lessonColorOrDefault(color))?.text ?? "#ffffff";
+}
+
+/** 表示に使ってよい色か（決まった色だけ）。違えば既定の色 */
+export function lessonColorOrDefault(color?: string): string {
+  return color && LESSON_COLORS.some((c) => c.value === color) ? color : DEFAULT_LESSON_COLOR;
+}
+
 /** GET /master のスキー場一覧（App-Version だけで取れる）。1時間キャッシュ */
 export async function getSkiAreas(): Promise<SkiArea[]> {
   try {
@@ -88,6 +117,9 @@ export type ProCalendarSchedule = {
   contactAddress: string;
   comment: string;
   capacity?: number;
+  lessonId?: string;
+  lessonTitle?: string;
+  lessonColor?: string;
   applyFields: { label: string; required: boolean }[];
   paymentType: number;
   paymentNote: string;
@@ -120,6 +152,12 @@ export type ProLesson = {
   target: string;
   priceText: string;
   sort: number;
+  /** カレンダーでの色（#rrggbb）。空なら既定の紺 */
+  color: string;
+  /** 申込後に送るメールの文面（管理画面だけ。公開ページには来ない） */
+  replyTemplate?: string;
+  /** 公開ページだけ: 今日以降の公開日程（最大5件） */
+  nextDates?: { id: string; startDate: string; endDate: string }[];
 };
 export type ProPublicPage = {
   accountId: string;

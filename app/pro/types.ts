@@ -13,6 +13,9 @@ export type ProSchedule = {
   isOpen: boolean;
   comment: string;
   capacity?: number;
+  lessonId?: string;
+  lessonTitle?: string;
+  lessonColor?: string;
   applyFields: ApplyField[];
   paymentType: number;
   paymentNote: string;
@@ -55,6 +58,10 @@ export const FIELD_LABELS: Record<string, string> = {
   sort: "表示順",
   lessonList: "レッスンメニュー（50件まで）",
   id: "レッスン",
+  lessonId: "レッスンメニュー",
+  color: "色",
+  replyTemplate: "返信メールの文面",
+  defaultReplyTemplate: "共通の返信メールの文面",
 };
 
 export function errorMessage(data: Record<string, unknown>): string {

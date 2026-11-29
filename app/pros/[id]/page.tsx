@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getProCalendar, getProPage, type ProLesson } from "@/lib/api";
+import { Suspense } from "react";
+import { getProCalendar, getProPage, lessonColorOrDefault, type ProLesson } from "@/lib/api";
 import ProPublicCalendar from "./ProPublicCalendar";
 
 export const revalidate = 30;
@@ -152,7 +153,10 @@ export default async function ProPublicPage({ params }: { params: Promise<{ id: 
 
       <section id="schedule" className="flex flex-col gap-4 scroll-mt-20">
         <h2 className={sectionTitle}>スケジュール・申し込み</h2>
-        <ProPublicCalendar accountId={id} initialMonth={thisMonth()} initial={calendar} />
+        {/* ?event=…&date=… で、そのイベントの月を開いて詳細を出す（URL を読むので Suspense で包む） */}
+        <Suspense fallback={null}>
+          <ProPublicCalendar accountId={id} initialMonth={thisMonth()} initial={calendar} />
+        </Suspense>
       </section>
 
       {page.faq.length > 0 && (
@@ -184,9 +188,20 @@ export default async function ProPublicPage({ params }: { params: Promise<{ id: 
   );
 }
 
+function formatMd(ymd: string): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const w = "日月火水木金土"[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${m}/${d}(${w})`;
+}
+
 function LessonCard({ lesson: l }: { lesson: ProLesson }) {
+  const dates = l.nextDates ?? [];
   return (
-    <li className="flex flex-col gap-3 rounded-xl border border-gray-200 p-5">
+    <li
+      id={`lesson-${l.id}`}
+      className="flex flex-col gap-3 rounded-xl border border-gray-200 border-l-8 p-5 scroll-mt-20"
+      style={{ borderLeftColor: lessonColorOrDefault(l.color) }}
+    >
       <div className="flex flex-col gap-1">
         {l.lessonType && <span className="self-start rounded-full bg-[#f0f4fa] px-2 py-0.5 text-xs font-bold text-[#1a3060]">{l.lessonType}</span>}
         <h3 className="text-base font-bold text-[#3d3d3d]">{l.title}</h3>
@@ -220,9 +235,27 @@ function LessonCard({ lesson: l }: { lesson: ProLesson }) {
           <p className="whitespace-pre-wrap text-sm font-bold text-[#3d3d3d]">{l.priceText}</p>
         </div>
       )}
-      <a href="#schedule" className="mt-auto text-sm font-bold underline text-[#1a3060]">
-        日程を見て申し込む →
-      </a>
+      {dates.length > 0 ? (
+        <div className="mt-auto flex flex-col gap-2">
+          <p className="text-xs text-gray-500">次の日程（押すと詳細と申し込みへ）</p>
+          <ul className="flex flex-wrap gap-2">
+            {dates.map((d) => (
+              <li key={d.id}>
+                <a
+                  href={`?event=${d.id}&date=${d.startDate}#schedule`}
+                  className="inline-flex min-h-9 items-center rounded-full border border-[#1a3060] px-3 text-sm font-bold text-[#1a3060] hover:bg-[#f0f4fa]"
+                >
+                  {d.startDate === d.endDate ? formatMd(d.startDate) : `${formatMd(d.startDate)}〜${formatMd(d.endDate)}`}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <a href="#schedule" className="mt-auto text-sm font-bold underline text-[#1a3060]">
+          スケジュールを見る →
+        </a>
+      )}
     </li>
   );
 }

@@ -3,14 +3,23 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
 import type { ProFaq } from "@/lib/api";
+import ReplyTemplateField from "./ReplyTemplateField";
 import { authedFetch } from "./session";
 import { errorMessage } from "./types";
 
 const inputCls = `min-h-11 w-full rounded-lg border border-gray-300 px-3 text-base ${focusRing}`;
 const labelCls = "flex flex-col gap-1 text-sm text-[#3d3d3d]";
 
-type Page = { activityArea: string; career: string; greeting: string; videoUrl: string; lineUrl: string; faq: ProFaq[] };
-const EMPTY: Page = { activityArea: "", career: "", greeting: "", videoUrl: "", lineUrl: "", faq: [] };
+type Page = {
+  activityArea: string;
+  career: string;
+  greeting: string;
+  videoUrl: string;
+  lineUrl: string;
+  faq: ProFaq[];
+  defaultReplyTemplate: string;
+};
+const EMPTY: Page = { activityArea: "", career: "", greeting: "", videoUrl: "", lineUrl: "", faq: [], defaultReplyTemplate: "" };
 
 /** 公開ページ（LP）に出すプロの情報。名前・写真・SNS は雪ともアプリのプロフィールから自動で出る */
 export default function PageSetting() {
@@ -88,6 +97,12 @@ export default function PageSetting() {
           </button>
         )}
       </fieldset>
+
+      <ReplyTemplateField
+        label="共通の返信メールの文面（レッスンにつないでいないイベント用・任意）"
+        value={page.defaultReplyTemplate}
+        onChange={(v) => set("defaultReplyTemplate", v)}
+      />
 
       {message && (
         <p role="status" className={`text-sm ${message.ok ? "text-green-700" : "text-red-700"}`}>

@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
-import type { ProLesson } from "@/lib/api";
+import { LESSON_COLORS, lessonColorOrDefault, lessonTextColor, type ProLesson } from "@/lib/api";
+import ReplyTemplateField from "./ReplyTemplateField";
 import { authedFetch } from "./session";
 import { errorMessage } from "./types";
 
@@ -10,7 +11,7 @@ const inputCls = `min-h-11 w-full rounded-lg border border-gray-300 px-3 text-ba
 const labelCls = "flex flex-col gap-1 text-sm text-[#3d3d3d]";
 const TYPES = ["プライベート", "グループ", "グループレッスン", "オンライン", "動画アドバイス"];
 
-const EMPTY: ProLesson = { id: "", title: "", lessonType: "", description: "", place: "", timeText: "", target: "", priceText: "", sort: 0 };
+const EMPTY: ProLesson = { id: "", title: "", lessonType: "", description: "", place: "", timeText: "", target: "", priceText: "", sort: 0, color: "", replyTemplate: "" };
 
 /** レッスンメニュー（公開ページの「レッスンプログラム」） */
 export default function LessonMenu() {
@@ -59,7 +60,8 @@ export default function LessonMenu() {
         <ul className="flex flex-col gap-3">
           {lessons.map((l) => (
             <li key={l.id} className="rounded-xl border border-gray-200 p-4 flex flex-col gap-1">
-              <div className="flex flex-wrap items-baseline gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span aria-hidden className="h-3 w-3 rounded-full" style={{ backgroundColor: lessonColorOrDefault(l.color) }} />
                 <span className="font-bold text-[#3d3d3d]">{l.title}</span>
                 {l.lessonType && <span className="rounded-full bg-[#f0f4fa] px-2 py-0.5 text-xs text-[#1a3060]">{l.lessonType}</span>}
                 <span className="text-xs text-gray-400">表示順 {l.sort}</span>
@@ -164,6 +166,34 @@ function LessonForm({
         金額（人数別の料金などもそのまま書けます）
         <textarea className={`${inputCls} min-h-24 py-2`} value={l.priceText} maxLength={1000} placeholder={"例: 44,000円/1day（税込）"} onChange={(e) => set("priceText", e.target.value)} />
       </label>
+      <fieldset className="flex flex-col gap-2 text-sm text-[#3d3d3d]">
+        <legend className="mb-1">カレンダーでの色</legend>
+        <div className="flex flex-wrap gap-2">
+          {LESSON_COLORS.map((c) => {
+            const selected = lessonColorOrDefault(l.color) === c.value;
+            return (
+              <button
+                key={c.value}
+                type="button"
+                aria-label={c.name}
+                aria-pressed={selected}
+                title={c.name}
+                onClick={() => set("color", c.value)}
+                className={`h-9 w-9 rounded-full ${selected ? "ring-2 ring-offset-2 ring-[#3d3d3d]" : ""} ${focusRing}`}
+                style={{ backgroundColor: c.value }}
+              />
+            );
+          })}
+        </div>
+        <span className="inline-flex self-start rounded px-2 py-0.5 text-xs" style={{ backgroundColor: lessonColorOrDefault(l.color), color: lessonTextColor(l.color) }}>
+          {l.title || "レッスン名"}（カレンダーでの見え方）
+        </span>
+      </fieldset>
+      <ReplyTemplateField
+        label="このレッスンに申し込んだ人へ送るメールの文面（任意）"
+        value={l.replyTemplate ?? ""}
+        onChange={(v) => set("replyTemplate", v)}
+      />
       <label className={labelCls}>
         表示順（小さいほど上）
         <input type="number" min={0} max={999} className={inputCls} value={l.sort} onChange={(e) => set("sort", Number(e.target.value) || 0)} />

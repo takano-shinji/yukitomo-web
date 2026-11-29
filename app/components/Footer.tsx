@@ -55,6 +55,21 @@ export default function Footer() {
             </nav>
           ))}
         </div>
+        {/* 関連サイト（内容の近いサイトとの相互リンク） */}
+        <div className="flex flex-col gap-3">
+          <p className="text-xs tracking-widest text-white/50">関連サイト</p>
+          <a href="https://naokiski2109.com/ski-resort/" className="w-fit">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="https://naokiski2109.com/_emdash/api/media/file/01M8JGHHV3JW6QS3JGYHFH91NS.01M8JGHJDZ55GZ90SCZDKE8NMZ.png?_emdash_media=sha1%3Ad81c6d7a2bfa2869efb3b7ddb11211e9c9984fcd"
+              width={384}
+              height={128}
+              loading="lazy"
+              style={{ maxWidth: "100%", height: "auto" }}
+              alt="ゲレンデDISCOVERY｜全国のスキー場から 次、行ってみたいが見つかる"
+            />
+          </a>
+        </div>
         <div className="border-t border-white/10 pt-6 flex flex-col gap-1 text-xs text-white/50">
           <p>全国のスキー・スノボ仲間が見つかる「{SITE_NAME}」</p>
           <p>© {new Date().getFullYear()} {SITE_NAME}</p>

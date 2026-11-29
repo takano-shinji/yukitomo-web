@@ -5,6 +5,9 @@ import { GUIDE_INDEX_TITLE, guideBySlug, publishedGuides, type GuideBlock } from
 import { HOME_LINK_LABEL, SITE_NAME, SITE_URL } from "@/lib/site";
 import JsonLd from "@/app/components/JsonLd";
 import GuideCta from "../GuideCta";
+import FeaturedGroup from "../FeaturedGroup";
+import { getGroup } from "@/lib/api";
+import type { WebGroupDetailModel } from "@/lib/types";
 
 /**
  * 公開日が未来の記事は、ビルド時には作らず、公開日を過ぎてから最初のアクセスで作る。
@@ -45,7 +48,7 @@ function formatDate(date: string) {
   return `${y}年${m}月${d}日`;
 }
 
-function Block({ block }: { block: GuideBlock }) {
+function Block({ block, groups }: { block: GuideBlock; groups: Map<string, WebGroupDetailModel> }) {
   switch (block.type) {
     case "h2":
       return <h2 className="text-lg md:text-xl font-bold text-[#1a1a1a] border-l-4 border-[#1a3060] pl-3 mt-6">{block.text}</h2>;
@@ -61,6 +64,11 @@ function Block({ block }: { block: GuideBlock }) {
       );
     case "cta":
       return <GuideCta />;
+    case "group": {
+      // 非公開・削除済みのグループは表示しない
+      const group = groups.get(block.groupId);
+      return group ? <FeaturedGroup group={group} /> : null;
+    }
     default:
       return <p>{block.text}</p>;
   }
@@ -72,6 +80,13 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
   if (!guide) notFound();
 
   const pageUrl = `${SITE_URL}/guide/${guide.slug}`;
+
+  // 記事で紹介するグループの最新情報を取得する
+  const groupIds = [...new Set(guide.body.flatMap((b) => (b.type === "group" ? [b.groupId] : [])))];
+  const fetched = await Promise.all(groupIds.map((id) => getGroup(id)));
+  const groups = new Map(
+    fetched.flatMap((g, i) => (g ? [[groupIds[i], g] as [string, WebGroupDetailModel]] : []))
+  );
   const others = publishedGuides().filter((g) => g.slug !== guide.slug).slice(0, 5);
 
   const jsonLd = {
@@ -127,7 +142,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
 
         <div className="flex flex-col gap-4 text-sm md:text-base text-gray-700 leading-loose">
           {guide.body.map((block, i) => (
-            <Block key={i} block={block} />
+            <Block key={i} block={block} groups={groups} />
           ))}
         </div>
       </article>

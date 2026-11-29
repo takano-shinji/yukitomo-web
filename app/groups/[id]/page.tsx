@@ -12,6 +12,7 @@ import { HERO_BG, HOME_LINK_LABEL, SITE_NAME, SITE_URL } from "@/lib/site";
 import JsonLd from "@/app/components/JsonLd";
 import { prefecturePath } from "@/lib/prefectures";
 import OwnerCta from "./OwnerCta";
+import MembersTeaser from "./MembersTeaser";
 import AppBadges from "@/app/components/AppBadges";
 
 /** 新しく作られたグループが60秒ほどで反映されるよう、ページ自体も60秒ごとに作り直す */
@@ -229,6 +230,9 @@ export default async function GroupPage({
             <InfoRow label="メンバー数" value={`${group.memberCount}人`} />
           </dl>
         </section>
+
+        {/* メンバー（一覧はアプリで公開しているので、Web ではアプリへ案内する） */}
+        <MembersTeaser memberCount={group.memberCount} />
 
         {/* 自己紹介・ルール */}
         {group.profile?.trim() && (

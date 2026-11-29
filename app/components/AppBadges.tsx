@@ -1,8 +1,10 @@
+import { APP_STORE_URL, PLAY_STORE_URL } from "@/lib/appLinks";
+
 export default function AppBadges() {
   return (
     <div className="flex flex-wrap items-center justify-center gap-3">
       <a
-        href="https://apps.apple.com/jp/app/%E9%9B%AA%E3%81%A8%E3%82%82/id1550594097"
+        href={APP_STORE_URL}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Download on the App Store"
@@ -14,7 +16,7 @@ export default function AppBadges() {
         />
       </a>
       <a
-        href="https://play.google.com/store/apps/details?id=com.yukitomo.app&hl=ja"
+        href={PLAY_STORE_URL}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Get it on Google Play"

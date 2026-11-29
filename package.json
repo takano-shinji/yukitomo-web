@@ -9,7 +9,12 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@fullcalendar/core": "6.1.15",
+    "@fullcalendar/daygrid": "6.1.15",
+    "@fullcalendar/interaction": "6.1.15",
+    "@fullcalendar/react": "6.1.15",
     "@tabler/icons-react": "^3.46.0",
+    "firebase": "11.10.0",
     "next": "16.4.6",
     "react": "19.2.4",
     "react-dom": "19.2.4"

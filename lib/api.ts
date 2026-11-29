@@ -11,6 +11,84 @@ const requestInit: RequestInit = {
   next: { revalidate: 60 },
 };
 
+export type WebMeModel = { accountId: string; accountName: string; isPro: boolean };
+export type WebApiError = { errorCode: string; message?: string; field?: string };
+
+/** プロ用 API（/web/pro/〜）で中継してよい操作。ここにないものは中継しない */
+export const PRO_ACTIONS = {
+  getSetting: "GET",
+  getScheduleList: "GET",
+  getSchedule: "GET",
+  updReceiverUrl: "POST",
+  regSchedule: "POST",
+  updSchedule: "POST",
+  delSchedule: "POST",
+} as const;
+export type ProAction = keyof typeof PRO_ACTIONS;
+
+/**
+ * /web/pro/〜 を呼ぶ（要ログイン・プロのみ）。ステータスと JSON をそのまま返す。
+ * トークンはログにも保存にも残さない。
+ */
+export async function callProApi(
+  idToken: string,
+  action: ProAction,
+  query: string,
+  body?: string,
+): Promise<{ status: number; data: unknown }> {
+  const method = PRO_ACTIONS[action];
+  try {
+    const res = await fetch(`${API_BASE_URL}/web/pro/${action}${query ? `?${query}` : ""}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+      },
+      body: method === "POST" ? (body ?? "{}") : undefined,
+      cache: "no-store",
+    });
+    const text = await res.text();
+    return { status: res.status, data: text ? JSON.parse(text) : {} };
+  } catch {
+    return { status: 502, data: { errorCode: "network" } };
+  }
+}
+
+export type SkiArea = { id: string; name: string };
+
+/** GET /master のスキー場一覧（App-Version だけで取れる）。1時間キャッシュ */
+export async function getSkiAreas(): Promise<SkiArea[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/master`, {
+      headers: { "App-Version": APP_VERSION },
+      next: { revalidate: 3600 },
+    });
+    if (!res.ok) return [];
+    const data: { homeSkiAreaList?: { id: string; name: string }[] } = await res.json();
+    return (data.homeSkiAreaList ?? []).map((s) => ({ id: s.id, name: s.name }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * GET /web/auth/me（要ログイン）。Firebase ID トークンでログイン中のアカウントを返す。
+ * サーバー側はアプリ用のトークン（m_account.fb_token）を書き換えないので、ここでログインしてもアプリはログアウトされない。
+ */
+export async function fetchMe(idToken: string): Promise<{ ok: true; me: WebMeModel } | { ok: false; error: WebApiError }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/web/auth/me`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+      cache: "no-store",
+    });
+    const data = await res.json();
+    if (!res.ok) return { ok: false, error: data as WebApiError };
+    return { ok: true, me: data as WebMeModel };
+  } catch {
+    return { ok: false, error: { errorCode: "network" } };
+  }
+}
+
 /** GET /web/searchGroup（認証不要）。公開グループの一覧を返す。 */
 export async function searchGroups(params?: {
   prefecture?: number;

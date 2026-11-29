@@ -8,6 +8,7 @@ import { HERO_BG, HOME_LINK_LABEL, SITE_NAME, SITE_URL } from "@/lib/site";
 import JsonLd from "@/app/components/JsonLd";
 import AppBadges from "@/app/components/AppBadges";
 import PrefectureLinks from "@/app/components/PrefectureLinks";
+import SkiResortInfo from "@/app/components/SkiResortInfo";
 
 export const dynamicParams = false;
 /** 新しく作られたグループが60秒ほどで反映されるよう、ページ自体も60秒ごとに作り直す */
@@ -178,6 +179,8 @@ export default async function PrefecturePage({
           )}
         </div>
       </section>
+
+      <SkiResortInfo prefectureName={pref.name} slug={pref.slug} />
 
       <PrefectureLinks
         currentSlug={pref.slug}

@@ -31,7 +31,7 @@ function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-export default function ProDashboard() {
+export default function ProDashboard({ accountId }: { accountId: string }) {
   const [schedules, setSchedules] = useState<ProSchedule[]>([]);
   const [skiAreas, setSkiAreas] = useState<SkiArea[]>([]);
   const [panel, setPanel] = useState<Panel>({ kind: "none" });
@@ -103,7 +103,12 @@ export default function ProDashboard() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-gray-600">日付を押すとその日の一覧、イベントを押すと詳細が下に出ます。</p>
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-gray-600">日付を押すとその日の一覧、イベントを押すと詳細が下に出ます。</p>
+          <a href={`/pros/${accountId}`} target="_blank" rel="noopener" className={`text-sm underline text-[#1a3060] ${focusRing}`}>
+            お客さん向けの公開ページを見る（公開中のイベントだけが出ます）
+          </a>
+        </div>
         <button type="button" className={btnPrimary.replace("w-full", "w-full sm:w-auto sm:px-6")} onClick={() => show({ kind: "new" })}>
           ＋ イベントを作る
         </button>

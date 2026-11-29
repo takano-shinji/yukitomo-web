@@ -71,6 +71,37 @@ export async function getSkiAreas(): Promise<SkiArea[]> {
   }
 }
 
+export type ProCalendarSchedule = {
+  id: string;
+  eventName: string;
+  startDate: string;
+  endDate: string;
+  skiAreaName?: string;
+  freeSkiAreaName: string;
+  contactAddress: string;
+  comment: string;
+  capacity?: number;
+  applyFields: { label: string; required: boolean }[];
+  paymentType: number;
+  paymentNote: string;
+};
+export type ProCalendar = { accountName: string; receiverUrl?: string; scheduleList: ProCalendarSchedule[] };
+
+/**
+ * GET /web/getProCalendar（認証不要）。プロの公開イベント（その月）。
+ * プロでない・存在しないアカウントは null。月の形式が違うときも null。
+ */
+export async function getProCalendar(accountId: string, month: string): Promise<ProCalendar | null> {
+  try {
+    const q = new URLSearchParams({ accountId, month });
+    const res = await fetch(`${API_BASE_URL}/web/getProCalendar?${q.toString()}`, { next: { revalidate: 30 } });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * GET /web/auth/me（要ログイン）。Firebase ID トークンでログイン中のアカウントを返す。
  * サーバー側はアプリ用のトークン（m_account.fb_token）を書き換えないので、ここでログインしてもアプリはログアウトされない。

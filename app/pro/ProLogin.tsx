@@ -94,7 +94,7 @@ export default function ProLogin() {
           {signOutLink}
         </div>
         {state.me.isPro ? (
-          <ProDashboard />
+          <ProDashboard accountId={state.me.accountId} />
         ) : (
           <p className="text-sm text-[#3d3d3d]">
             このページはプロアカウントの方向けです。利用をご希望の方は運営までお問い合わせください。

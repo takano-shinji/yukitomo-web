@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { searchAllGroups, searchGroups } from "@/lib/api";
 import { PREFECTURE_LIST, prefectureBySlug } from "@/lib/prefectures";
-import { PREFECTURE_LABEL, scheduleLocation, type GroupSearchModel } from "@/lib/types";
+import { scheduleLocation, type GroupSearchModel } from "@/lib/types";
 import { HERO_BG, HOME_LINK_LABEL, SITE_NAME, SITE_URL } from "@/lib/site";
 import JsonLd from "@/app/components/JsonLd";
-import PrefectureLinks from "@/app/components/PrefectureLinks";
+import PrefectureLinks, { countGroupsByPrefecture } from "@/app/components/PrefectureLinks";
 import SkiResortInfo from "@/app/components/SkiResortInfo";
 import OwnerInvite from "@/app/components/OwnerInvite";
 
@@ -71,9 +71,6 @@ export default async function PrefecturePage({
   if (!pref) notFound();
 
   const [groups, allGroups] = await Promise.all([loadGroups(pref.code), searchAllGroups()]);
-  const namesWithGroups = new Set(
-    allGroups.flatMap((g) => (g.prefectures != null && PREFECTURE_LABEL[g.prefectures] ? [PREFECTURE_LABEL[g.prefectures]] : []))
-  );
   const pageUrl = `${SITE_URL}/prefectures/${pref.slug}`;
 
   const jsonLd = {
@@ -174,7 +171,7 @@ export default async function PrefecturePage({
 
       <PrefectureLinks
         currentSlug={pref.slug}
-        availableNames={namesWithGroups}
+        counts={countGroupsByPrefecture(allGroups)}
         showEmpty
         heading="ほかの都道府県から探す"
       />

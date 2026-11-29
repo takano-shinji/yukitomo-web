@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { searchGroups } from "@/lib/api";
+import { searchAllGroups } from "@/lib/api";
 import { HERO_BG, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { FAQS } from "@/lib/faq";
 import { GUIDE_INDEX_TITLE, publishedGuides } from "@/lib/guides";
@@ -8,8 +8,7 @@ import JsonLd from "@/app/components/JsonLd";
 import GroupsSection from "@/app/components/GroupsSection";
 import AppBadges from "@/app/components/AppBadges";
 import FaqSection from "@/app/components/FaqSection";
-import PrefectureLinks from "@/app/components/PrefectureLinks";
-import { PREFECTURE_LABEL } from "@/lib/types";
+import PrefectureLinks, { countGroupsByPrefecture } from "@/app/components/PrefectureLinks";
 
 /** 新しく作られたグループが60秒ほどで反映されるよう、ページ自体も60秒ごとに作り直す */
 export const revalidate = 60;
@@ -48,7 +47,7 @@ const jsonLd = {
 };
 
 export default async function Home() {
-  const groups = await searchGroups();
+  const groups = await searchAllGroups();
 
   return (
     <main className="flex flex-col">
@@ -95,11 +94,7 @@ export default async function Home() {
 
       <GroupsSection groups={groups} />
 
-      <PrefectureLinks
-        availableNames={
-          new Set(groups.flatMap((g) => (g.prefectures != null && PREFECTURE_LABEL[g.prefectures] ? [PREFECTURE_LABEL[g.prefectures]] : [])))
-        }
-      />
+      <PrefectureLinks counts={countGroupsByPrefecture(groups)} />
 
       {/* 雪ともとは（サービス紹介の本文） */}
       <section className="py-16 px-6 md:px-12 bg-gray-50">

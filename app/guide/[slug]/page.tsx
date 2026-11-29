@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { GUIDES, GUIDE_INDEX_TITLE, guideBySlug, type GuideBlock } from "@/lib/guides";
+import { GUIDE_INDEX_TITLE, guideBySlug, publishedGuides, type GuideBlock } from "@/lib/guides";
 import { HOME_LINK_LABEL, SITE_NAME, SITE_URL } from "@/lib/site";
 import JsonLd from "@/app/components/JsonLd";
 import GuideCta from "../GuideCta";
 
-export const dynamicParams = false;
+/**
+ * 公開日が未来の記事は、ビルド時には作らず、公開日を過ぎてから最初のアクセスで作る。
+ * 公開前の URL は 404 になり、その結果も1時間ごとに見直す。
+ */
+export const revalidate = 3600;
 
 export function generateStaticParams() {
-  return GUIDES.map((g) => ({ slug: g.slug }));
+  return publishedGuides().map((g) => ({ slug: g.slug }));
 }
 
 export async function generateMetadata({
@@ -68,7 +72,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
   if (!guide) notFound();
 
   const pageUrl = `${SITE_URL}/guide/${guide.slug}`;
-  const others = GUIDES.filter((g) => g.slug !== guide.slug);
+  const others = publishedGuides().filter((g) => g.slug !== guide.slug).slice(0, 5);
 
   const jsonLd = {
     "@context": "https://schema.org",

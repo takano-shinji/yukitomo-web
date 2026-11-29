@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { GUIDES, GUIDE_INDEX_TITLE } from "@/lib/guides";
+import { GUIDE_INDEX_TITLE, publishedGuides } from "@/lib/guides";
 import { HOME_LINK_LABEL, SITE_NAME, SITE_URL } from "@/lib/site";
 import JsonLd from "@/app/components/JsonLd";
+
+/** 公開日を迎えた記事が1時間以内に一覧へ出るよう、定期的に作り直す */
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: GUIDE_INDEX_TITLE,
@@ -37,7 +40,7 @@ export default function GuideIndexPage() {
         </p>
       </div>
       <ul className="flex flex-col gap-4">
-        {GUIDES.map((g) => (
+        {publishedGuides().map((g) => (
           <li key={g.slug}>
             <Link
               href={`/guide/${g.slug}`}

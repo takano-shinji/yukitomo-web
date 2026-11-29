@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { searchGroups } from "@/lib/api";
 import { HERO_BG, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { FAQS } from "@/lib/faq";
-import { GUIDES, GUIDE_INDEX_TITLE } from "@/lib/guides";
+import { GUIDE_INDEX_TITLE, publishedGuides } from "@/lib/guides";
 import Link from "next/link";
 import JsonLd from "@/app/components/JsonLd";
 import GroupsSection from "@/app/components/GroupsSection";
@@ -241,7 +241,7 @@ export default async function Home() {
         <div className="max-w-2xl mx-auto flex flex-col gap-3">
           <h2 className="text-sm font-bold text-[#3d3d3d]">{GUIDE_INDEX_TITLE}</h2>
           <ul className="flex flex-col gap-1.5 text-sm">
-            {GUIDES.map((g) => (
+            {publishedGuides().slice(0, 5).map((g) => (
               <li key={g.slug}>
                 <Link href={`/guide/${g.slug}`} className="text-[#1a3060] hover:underline">
                   {g.title}

@@ -6,9 +6,9 @@ import { PREFECTURE_LIST, prefectureBySlug } from "@/lib/prefectures";
 import { PREFECTURE_LABEL, scheduleLocation, type GroupSearchModel } from "@/lib/types";
 import { HERO_BG, HOME_LINK_LABEL, SITE_NAME, SITE_URL } from "@/lib/site";
 import JsonLd from "@/app/components/JsonLd";
-import AppBadges from "@/app/components/AppBadges";
 import PrefectureLinks from "@/app/components/PrefectureLinks";
 import SkiResortInfo from "@/app/components/SkiResortInfo";
+import OwnerInvite from "@/app/components/OwnerInvite";
 
 export const dynamicParams = false;
 /** 新しく作られたグループが60秒ほどで反映されるよう、ページ自体も60秒ごとに作り直す */
@@ -126,17 +126,7 @@ export default async function PrefecturePage({
           </div>
 
           {groups.length === 0 ? (
-            <div className="bg-white rounded-xl px-6 py-12 flex flex-col items-center gap-6 text-center shadow-sm">
-              <h2 className="text-lg font-bold text-[#1a1a1a]">
-                {pref.name}のグループはまだありません
-              </h2>
-              <p className="text-sm text-gray-600 leading-relaxed">
-                アプリからグループを作って、
-                <br />
-                {pref.name}の最初の「雪とも」になろう！
-              </p>
-              <AppBadges />
-            </div>
+            <OwnerInvite prefectureName={pref.name} />
           ) : (
             groups.map((group) => (
               <Link key={group.groupId} href={`/groups/${group.groupId}`} className="block">

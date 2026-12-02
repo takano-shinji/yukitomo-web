@@ -11,8 +11,8 @@ import { focusRing } from "./ui";
 const BRAND_NAMES = BRANDS.join("・");
 
 export const metadata: Metadata = {
-  title: `${BRAND_NAMES} ゴーグル・交換用パーツの通販（オンラインショップ）`,
-  description: `雪ともオンラインショップ。${BRAND_NAMES} のフリップアップゴーグルと交換用パーツを販売。全国一律${formatYen(SHIPPING_FEE)}、${formatYen(FREE_SHIPPING_THRESHOLD)}以上のご購入で送料無料。`,
+  title: `${BRAND_NAMES} ゴーグル・交換用パーツ・グッズの通販（オンラインショップ）`,
+  description: `雪ともオンラインショップ。${BRAND_NAMES} のフリップアップゴーグル、交換用パーツ、ゴーグルソックスを販売。全国一律${formatYen(SHIPPING_FEE)}、${formatYen(FREE_SHIPPING_THRESHOLD)}以上のご購入で送料無料。`,
   alternates: { canonical: "/shop" },
 };
 

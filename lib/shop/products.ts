@@ -144,6 +144,24 @@ export const PRODUCTS: Product[] = [
       "SferaⅡ用の交換スポンジ（ヨーロピアンタイプ）です。鼻が高い方向けのタイプです。SferaⅡのフェイススポンジはマグネット式で、工具なしで着脱できます。",
     variants: [{ id: "sfera2-sponge", stock: 3 }],
   },
+  {
+    id: "goggle-socks",
+    images: ["/shop/goggle-socks/1.webp"],
+    name: "yukitomo ゴーグルソックス",
+    brand: "yukitomo",
+    category: "goods",
+    // 税抜1,500円 → 税込1,650円
+    price: 1650,
+    summary: "yukitomoロゴ入りのゴーグルカバー。大切なゴーグルをやさしく守ります。",
+    description:
+      "ホワイトの生地に、yukitomoのロゴとブルーのお花をあしらったゴーグルソックスです。やわらかい素材でゴーグルをすっぽり包み、レンズのキズやほこりから守ります。バッグの中でゴーグルを持ち運ぶときや、休憩中の保管にどうぞ。",
+    features: [
+      "yukitomoロゴ入りのホワイトデザイン",
+      "やわらかい生地でレンズをやさしく保護",
+      "ゴーグルをすっぽり包んで、持ち運び・保管に便利",
+    ],
+    variants: [{ id: "goggle-socks", stock: 100 }],
+  },
 ];
 
 /** 一覧・カートに出すメイン画像 */

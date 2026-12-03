@@ -52,7 +52,7 @@ export const CATEGORY_LABEL: Record<Product["category"], string> = {
 export const PRODUCTS: Product[] = [
   {
     id: "sfera2",
-    images: ["/shop/sfera2/2.jpg", "/shop/sfera2/1.jpg", "/shop/sfera2/flipup.jpg", "/shop/sfera2/uc2.jpg", "/shop/sfera2/lens-all.jpg", "/shop/sfera2/3.jpg", "/shop/sfera2/4.jpg"],
+    images: ["/shop/sfera2/2.jpg", "/shop/sfera2/1.jpg", "/shop/sfera2/flipup.jpg", "/shop/sfera2/sponge.jpg", "/shop/sfera2/uc2.jpg", "/shop/sfera2/lens-all.jpg", "/shop/sfera2/3.jpg", "/shop/sfera2/4.jpg"],
     name: "【Adn】SferaⅡ 球面フリップアップゴーグル",
     brand: "Adn",
     category: "goggles",
@@ -121,7 +121,7 @@ export const PRODUCTS: Product[] = [
       "プロテクトボックス",
     ],
     notice:
-      "※レンズはウルトラコントラスト（UC）レンズです。掲載の商品写真の一部は、レンズの表記が旧仕様のものを含みます。",
+      "※レンズはウルトラコントラスト（UC）レンズです。掲載の商品写真の一部は、レンズの表記が旧仕様のものを含みます。\n※AereoⅡのフェイススポンジは、鼻部分のスポンジのみ交換可能です。",
     variants: [
       { id: "aereo2-black-blue", frame: "Black", lens: "Blue", stock: 5 },
       { id: "aereo2-black-red", frame: "Black", lens: "Red", stock: 5 },

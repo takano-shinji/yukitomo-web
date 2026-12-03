@@ -114,7 +114,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           <p className="text-sm text-[#3d3d3d] leading-loose">{product.description}</p>
 
           {product.notice && (
-            <p className="text-xs text-gray-600 leading-relaxed border-l-2 border-[#1a3060]/25 pl-3">
+            <p className="text-xs text-gray-600 leading-relaxed whitespace-pre-line border-l-2 border-[#1a3060]/25 pl-3">
               {product.notice}
             </p>
           )}

@@ -145,6 +145,19 @@ export const PRODUCTS: Product[] = [
     variants: [{ id: "sfera2-sponge", stock: 3 }],
   },
   {
+    id: "aereo2-nose-sponge",
+    images: ["/shop/aereo2-nose-sponge/1.jpg", "/shop/aereo2-nose-sponge/2.jpg"],
+    name: "【Adn】AereoⅡ 交換用ノーズスポンジ ヨーロピアンタイプ",
+    brand: "Adn",
+    category: "parts",
+    // 税抜1,000円 → 税込1,100円
+    price: 1100,
+    summary: "AereoⅡ用の交換ノーズスポンジ。鼻が高い方向け。",
+    description:
+      "AereoⅡ用の交換用ノーズスポンジ（ヨーロピアンタイプ）です。鼻が高い方向けのタイプです。AereoⅡのフェイススポンジは、鼻部分のスポンジのみ交換できます。",
+    variants: [{ id: "aereo2-nose-sponge", stock: 2 }],
+  },
+  {
     id: "goggle-socks",
     images: ["/shop/goggle-socks/1.webp"],
     name: "yukitomo ゴーグルソックス",

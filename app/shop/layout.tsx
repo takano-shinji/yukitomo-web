@@ -13,6 +13,9 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
           <Link href="/privacy" className={`py-1 hover:text-white hover:underline ${focusRingLight}`}>
             プライバシーポリシー
           </Link>
+          <Link href="/shop/banner" className={`py-1 hover:text-white hover:underline ${focusRingLight}`}>
+            リンク・バナーについて
+          </Link>
           <span>© 雪とも</span>
         </div>
       </footer>

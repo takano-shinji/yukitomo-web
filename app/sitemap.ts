@@ -34,6 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...BRANDS.map((b) => ({ url: `${SITE_URL}/shop/brand/${brandSlug(b)}` })),
     ...PRODUCTS.map((p) => ({ url: `${SITE_URL}/shop/${p.id}` })),
     { url: `${SITE_URL}/shop/tokushoho` },
+    { url: `${SITE_URL}/shop/banner` },
     { url: `${SITE_URL}/privacy` },
     { url: `${SITE_URL}/banner` },
     { url: `${SITE_URL}/guide` },

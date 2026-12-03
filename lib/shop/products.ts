@@ -93,7 +93,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "aereo2",
-    images: ["/shop/aereo2/1.jpg", "/shop/aereo2/2.jpg", "/shop/aereo2/4.jpg", "/shop/aereo2/uc2.jpg", "/shop/aereo2/lens-all.jpg", "/shop/aereo2/3.jpg", "/shop/aereo2/5.jpg"],
+    images: ["/shop/aereo2/1.jpg", "/shop/aereo2/2.jpg", "/shop/aereo2/4.jpg", "/shop/aereo2/nose-sponge.jpg", "/shop/aereo2/uc2.jpg", "/shop/aereo2/lens-all.jpg", "/shop/aereo2/3.jpg", "/shop/aereo2/5.jpg"],
     name: "【Adn】AereoⅡ 平面フリップアップゴーグル",
     brand: "Adn",
     category: "goggles",

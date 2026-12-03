@@ -16,14 +16,14 @@ const BANNER = `${SITE_URL}/banner/yukitomo-shop-banner.png`;
 const BANNER_2X = `${SITE_URL}/banner/yukitomo-shop-banner@2x.png`;
 const ALT = `${SHOP_NAME}｜ゴーグル・グッズの通販`;
 
-const BANNER_CODE = `<a href="${SHOP_URL}">
+const BANNER_CODE = `<a href="${SHOP_URL}" target="_blank" rel="noopener">
   <img src="${BANNER}"
        srcset="${BANNER_2X} 2x"
        width="384" height="128"
        alt="${ALT}">
 </a>`;
 
-const TEXT_LINK_CODE = `<a href="${SHOP_URL}">${ALT}</a>`;
+const TEXT_LINK_CODE = `<a href="${SHOP_URL}" target="_blank" rel="noopener">${ALT}</a>`;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (

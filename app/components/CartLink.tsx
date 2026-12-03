@@ -14,7 +14,7 @@ export default function CartLink({ onClick }: { onClick?: () => void }) {
     >
       カート
       {count > 0 && (
-        <span className="ml-1 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[#1a3060] text-white text-xs">
+        <span className="ml-1 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs font-bold">
           {count}
         </span>
       )}

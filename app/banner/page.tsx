@@ -14,14 +14,14 @@ const BANNER_2X = `${SITE_URL}/banner/yukitomo-banner@2x.png`;
 const ALT = `${SITE_NAME}｜スキー・スノボのサークル・仲間募集が見つかる`;
 
 const bannerCode = (href: string) =>
-  `<a href="${href}">
+  `<a href="${href}" target="_blank" rel="noopener">
   <img src="${BANNER}"
        srcset="${BANNER_2X} 2x"
        width="384" height="128"
        alt="${ALT}">
 </a>`;
 
-const TEXT_LINK_CODE = `<a href="${SITE_URL}/">${ALT}</a>`;
+const TEXT_LINK_CODE = `<a href="${SITE_URL}/" target="_blank" rel="noopener">${ALT}</a>`;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (

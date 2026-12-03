@@ -39,3 +39,24 @@ body {
     animation: none;
   }
 }
+
+/* プロ用ページの月カレンダー（FullCalendar）。スマホでも見出しが折り返さないように */
+.pro-calendar .fc .fc-toolbar-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #3d3d3d;
+}
+.pro-calendar .fc .fc-button-primary {
+  background-color: #1a3060;
+  border-color: #1a3060;
+}
+.pro-calendar .fc .fc-button-primary:disabled {
+  background-color: #9aa0a6;
+  border-color: #9aa0a6;
+}
+.pro-calendar .fc .fc-daygrid-day-number {
+  font-size: 0.8rem;
+}
+.pro-calendar .fc .fc-event {
+  cursor: pointer;
+}

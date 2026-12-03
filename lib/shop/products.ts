@@ -37,6 +37,8 @@ export type Product = {
   includes?: string[];
   /** 商品説明の下に出す注意書き */
   notice?: string;
+  /** 商品ページで「一緒に購入」のチェックを出すオプション商品（カートには別の商品として入る） */
+  addOn?: { productId: string; label: string };
   /** フレーム×レンズの組み合わせ（両方とも必須選択） */
   variants: Variant[];
 };
@@ -82,6 +84,7 @@ export const PRODUCTS: Product[] = [
     ],
     notice:
       "※レンズはウルトラコントラスト（UC）レンズです。掲載の商品写真の一部は、レンズの表記が旧仕様のものを含みます。",
+    addOn: { productId: "sfera2-sponge", label: "交換用スポンジ ヨーロピアンタイプ" },
     variants: [
       { id: "sfera2-black-blue", frame: "Black", lens: "Blue", stock: 5 },
       { id: "sfera2-black-red", frame: "Black", lens: "Red", stock: 5 },
@@ -122,6 +125,7 @@ export const PRODUCTS: Product[] = [
     ],
     notice:
       "※レンズはウルトラコントラスト（UC）レンズです。掲載の商品写真の一部は、レンズの表記が旧仕様のものを含みます。\n※AereoⅡのフェイススポンジは、鼻部分のスポンジのみ交換可能です。",
+    addOn: { productId: "aereo2-nose-sponge", label: "交換用ノーズスポンジ ヨーロピアンタイプ" },
     variants: [
       { id: "aereo2-black-blue", frame: "Black", lens: "Blue", stock: 5 },
       { id: "aereo2-black-red", frame: "Black", lens: "Red", stock: 5 },

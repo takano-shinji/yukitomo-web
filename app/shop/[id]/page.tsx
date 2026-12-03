@@ -47,6 +47,9 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const product = await getProductById(id);
   if (!product) notFound();
+  const addOnProduct = product.addOn ? await getProductById(product.addOn.productId) : undefined;
+  const addOn =
+    product.addOn && addOnProduct ? { label: product.addOn.label, product: addOnProduct } : undefined;
 
   const productUrl = `${SITE_URL}/shop/${product.id}`;
   const inStock = product.variants.some((v) => v.stock > 0);
@@ -109,7 +112,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             </p>
           </div>
 
-          <AddToCart product={product} />
+          <AddToCart product={product} addOn={addOn} />
 
           <p className="text-sm text-[#3d3d3d] leading-loose">{product.description}</p>
 

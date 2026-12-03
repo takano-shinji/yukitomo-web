@@ -4,13 +4,18 @@ import Link from "next/link";
 import { useState } from "react";
 import { hasOptions, variantLabel, type Product } from "@/lib/shop/products";
 import { useCart } from "@/lib/shop/cart";
+import { formatYen } from "@/lib/shop/shipping";
 import { SWATCH, btnPrimary, focusRing, linkBtnPrimary, linkBtnSecondary } from "../ui";
 
-export default function AddToCart({ product }: { product: Product }) {
+/** 「一緒に購入」できるオプション商品（選択肢のない商品のみ） */
+export type AddOn = { label: string; product: Product };
+
+export default function AddToCart({ product, addOn }: { product: Product; addOn?: AddOn }) {
   const { add } = useCart();
   const [variantId, setVariantId] = useState("");
   const [qty, setQty] = useState(1);
-  const [added, setAdded] = useState(false);
+  const [withAddOn, setWithAddOn] = useState(false);
+  const [added, setAdded] = useState<"" | "main" | "both">("");
 
   const optional = hasOptions(product);
 
@@ -19,6 +24,9 @@ export default function AddToCart({ product }: { product: Product }) {
     : product.variants[0];
   const inStock = !!variant && variant.stock > 0;
   const max = variant ? Math.min(variant.stock, 10) : 1;
+
+  const addOnVariant = addOn?.product.variants[0];
+  const addOnInStock = !!addOnVariant && addOnVariant.stock > 0;
 
   function swatch(name: string, active: boolean, out: boolean) {
     if (!SWATCH[name]) return null;
@@ -36,13 +44,15 @@ export default function AddToCart({ product }: { product: Product }) {
   function selectVariant(id: string) {
     setVariantId(id);
     setQty(1);
-    setAdded(false);
+    setAdded("");
   }
 
   function handleAdd() {
     if (!variant || !inStock) return;
     add(product.id, variant.id, qty, variant.stock);
-    setAdded(true);
+    const both = withAddOn && !!addOn && !!addOnVariant && addOnInStock;
+    if (both) add(addOn.product.id, addOnVariant.id, 1, addOnVariant.stock);
+    setAdded(both ? "both" : "main");
   }
 
   return (
@@ -111,6 +121,40 @@ export default function AddToCart({ product }: { product: Product }) {
         </p>
       )}
 
+      {addOn && (
+        <div
+          className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${
+            addOnInStock ? "border-gray-300 text-[#3d3d3d]" : "border-gray-200 text-gray-400"
+          }`}
+        >
+          <input
+            id="addon"
+            type="checkbox"
+            checked={withAddOn && addOnInStock}
+            disabled={!addOnInStock}
+            onChange={(e) => {
+              setWithAddOn(e.target.checked);
+              setAdded("");
+            }}
+            className={`mt-0.5 h-5 w-5 shrink-0 accent-[#1a3060] ${focusRing}`}
+          />
+          <div className="flex flex-col gap-1">
+            <label htmlFor="addon" className={addOnInStock ? "cursor-pointer font-bold" : "font-bold"}>
+              {addOn.label}も一緒に購入（+{formatYen(addOn.product.price)}）
+            </label>
+            <span className="text-xs text-gray-600">
+              {addOnInStock ? "鼻が高い方向け。" : "現在売り切れです。"}
+              <Link
+                href={`/shop/${addOn.product.id}`}
+                className="ml-1 underline underline-offset-2 hover:text-[#1a3060]"
+              >
+                詳しく見る
+              </Link>
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center gap-3">
         <label htmlFor="qty" className="text-sm font-bold text-[#3d3d3d]">
           数量
@@ -141,7 +185,9 @@ export default function AddToCart({ product }: { product: Product }) {
         </button>
         {added && (
           <div role="status" className="mt-3 flex flex-col gap-3">
-            <p className="text-center text-sm font-bold text-[#1a3060]">カートに入れました</p>
+            <p className="text-center text-sm font-bold text-[#1a3060]">
+              {added === "both" ? `カートに入れました（${addOn?.label}も一緒に）` : "カートに入れました"}
+            </p>
             <div className="grid grid-cols-2 gap-2">
               <Link href="/shop" className={linkBtnSecondary}>
                 買い物を続ける

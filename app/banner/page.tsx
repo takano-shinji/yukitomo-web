@@ -79,6 +79,13 @@ export default function BannerPage() {
           <li>バナー画像の色や形を変えての使用はご遠慮ください。大きさの調整は問題ありません。</li>
           <li>画像は、上のコードのまま当サイトのものを読み込む形でお使いいただけます。</li>
           <li>
+            雪ともオンラインショップのバナーは
+            <Link href="/shop/banner" className="text-[#1a3060] underline">
+              こちら
+            </Link>
+            です。
+          </li>
+          <li>
             相互リンクのご相談やご不明な点は、
             <a href="https://yukitomo.com/contact/" className="text-[#1a3060] underline">
               お問い合わせ

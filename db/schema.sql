@@ -1,6 +1,6 @@
 -- プロ機能のデータベース（Neon / Postgres）。
 -- 何度流しても同じ結果になるように書く（IF NOT EXISTS）。列を足すときは下に ALTER TABLE ... ADD COLUMN IF NOT EXISTS を足していく。
--- 申込者の個人情報はここに持たない。申込はプロ本人の受け取り口（Google スプレッドシート）にだけ入る。
+-- 2026-12-04 から申込者の情報もここに持つ（pro_application）。持つ項目は最小限にし、期限が来たら中身を消す。
 
 -- プロ。運営が手で登録する（google_email でログインした人だけ管理画面に入れる）
 CREATE TABLE IF NOT EXISTS pro_account (
@@ -79,3 +79,105 @@ ALTER TABLE pro_lesson ADD COLUMN IF NOT EXISTS video_url text;                 
 ALTER TABLE pro_lesson ADD COLUMN IF NOT EXISTS features jsonb NOT NULL DEFAULT '[]';  -- 物販だけ: 特長（文字列の配列）
 ALTER TABLE pro_lesson ADD COLUMN IF NOT EXISTS includes jsonb NOT NULL DEFAULT '[]';  -- 物販だけ: セット内容（文字列の配列）
 ALTER TABLE pro_lesson ADD COLUMN IF NOT EXISTS sold_out boolean NOT NULL DEFAULT false; -- 物販だけ: 売り切れ
+
+-- 2026-12-04 サービスごとの公開・非公開（false は公開ページに出ない。複製したものは非公開で作る）
+ALTER TABLE pro_lesson ADD COLUMN IF NOT EXISTS is_public boolean NOT NULL DEFAULT true;
+
+-- 2026-12-04 日程の選択（日時を決める / 複数選択 / ループ設定）。段階1は時間と複数選択
+ALTER TABLE pro_event ADD COLUMN IF NOT EXISTS schedule_type text NOT NULL DEFAULT 'single'; -- 'single' 日時を決める / 'multi' 複数選択 / 'loop' ループ設定（段階2）
+ALTER TABLE pro_event ADD COLUMN IF NOT EXISTS start_time time;                             -- 空なら終日
+ALTER TABLE pro_event ADD COLUMN IF NOT EXISTS end_time time;
+ALTER TABLE pro_event ADD COLUMN IF NOT EXISTS series_id uuid;                              -- 複数選択で一緒に作ったものに同じ値
+CREATE INDEX IF NOT EXISTS pro_event_series_idx ON pro_event (pro_id, series_id);
+
+-- 2026-12-04: 公開ページの一番上に出すトップ画像（横長）。顔写真は thumbnail_url を使う
+ALTER TABLE pro_account ADD COLUMN IF NOT EXISTS hero_url text;
+
+-- 2026-12-04 申込（申込者の個人情報）。見られるのはそのプロだけ。期限が来たら name などを消して purged_at を入れる（人数は残る）
+CREATE TABLE IF NOT EXISTS pro_application (
+  id          bigserial PRIMARY KEY,
+  pro_id      integer NOT NULL REFERENCES pro_account(id),
+  event_id    integer NOT NULL REFERENCES pro_event(id) ON DELETE CASCADE,
+  slot_start  timestamptz,                             -- ループ設定の枠のときだけ（これから）
+  slot_end    timestamptz,
+  name        text NOT NULL,
+  email       text,                                    -- WEB の申込では必須。プロが手で足したときは空でもよい
+  phone       text,
+  answers     jsonb NOT NULL DEFAULT '{}',             -- プロが作った項目への回答 {"レベル":"中級"}
+  status      text NOT NULL DEFAULT 'accepted',        -- accepted 受付 / canceled キャンセル
+  attendance  text,                                    -- null 未 / came 来た / absent 来なかった
+  memo        text,                                    -- プロだけが見る
+  source      text NOT NULL DEFAULT 'web',             -- web / manual（プロが手で足した）
+  ip_hash     text,                                    -- 回数制限用（IP をそのまま持たない）
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  purged_at   timestamptz,
+  CHECK (status IN ('accepted', 'canceled')),
+  CHECK (attendance IS NULL OR attendance IN ('came', 'absent')),
+  CHECK (source IN ('web', 'manual'))
+);
+CREATE INDEX IF NOT EXISTS pro_application_event_idx ON pro_application (pro_id, event_id, status);
+CREATE INDEX IF NOT EXISTS pro_application_ip_idx ON pro_application (ip_hash, created_at);
+
+-- 2026-12-04 ループ設定（毎週・隔週・第N週の受付枠）。ルールだけを持ち、枠はその場で計算する（lib/pro/loopRule.ts）。
+-- schedule_type = 'loop' のとき: start_date = 期間の始まり、end_date = 期間の終わり（終わりなしは 2099-12-31）、start_time/end_time は使わない、capacity = 1枠の人数
+ALTER TABLE pro_event ADD COLUMN IF NOT EXISTS loop_rule jsonb;
+
+-- 2026-12-04 休みの日（その日はループ設定の枠を出さない）
+CREATE TABLE IF NOT EXISTS pro_day_off (
+  pro_id      integer NOT NULL REFERENCES pro_account(id),
+  day         date NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (pro_id, day)
+);
+
+-- 2026-12-05: 公開ページの並び順（"lessons" "calendar" "products" の3つ）。空なら レッスン → カレンダー → 販売アイテム
+ALTER TABLE pro_account ADD COLUMN IF NOT EXISTS section_order jsonb;
+
+-- 2026-12-05: イベントの場所の種類。'ski'（スキー場）か 'online'（オンライン）。オンラインのときは ski_area_id を空にして meet_url を入れる
+-- meet_url は申し込みが受け付けられた人と、そのプロにだけ見せる（公開ページ・カレンダーには出さない）
+ALTER TABLE pro_event ADD COLUMN IF NOT EXISTS place_type text NOT NULL DEFAULT 'ski' CHECK (place_type IN ('ski', 'online'));
+ALTER TABLE pro_event ADD COLUMN IF NOT EXISTS meet_url text;
+
+-- 2026-12-05: オンラインの会議の URL の用意の仕方。'url'（プロが Meet・Zoom・Teams の URL を貼る）か 'auto'（雪ともが Google カレンダー経由で Meet を作る。カレンダー連携のあと）
+-- meet_url には Meet だけでなく Zoom・Teams の URL も入る
+ALTER TABLE pro_event ADD COLUMN IF NOT EXISTS meet_mode text NOT NULL DEFAULT 'url' CHECK (meet_mode IN ('auto', 'url'));
+
+-- 2026-12-05 ループ設定の枠の予約。枠ごとの申込数と、ほかの枠との時間の重なりを速く調べるため
+CREATE INDEX IF NOT EXISTS pro_application_slot_idx ON pro_application (pro_id, slot_start) WHERE slot_start IS NOT NULL AND status = 'accepted';
+
+-- 2026-12-05 入金の確認（事前払い）。プロが申込者管理で「入金を確認した」を押した日時。押していなければ空
+ALTER TABLE pro_application ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+
+-- 2026-12-05 レッスンの受け付け方。schedule スケジュールから申し込み / line 公式 LINE で問い合わせ / both 両方
+ALTER TABLE pro_lesson ADD COLUMN IF NOT EXISTS accept_mode text NOT NULL DEFAULT 'schedule' CHECK (accept_mode IN ('schedule', 'line', 'both'));
+
+-- 2026-12-05 note の URL（ほかの SNS と同じくページ情報でプロが入れる）
+ALTER TABLE pro_account ADD COLUMN IF NOT EXISTS note_url text;
+-- 2026-12-05 公式 LINE のリッチメニューの下の段に出す SNS（2つまで。例 ["instagram","note"]）
+ALTER TABLE pro_account ADD COLUMN IF NOT EXISTS menu_sns jsonb NOT NULL DEFAULT '[]';
+
+-- 2026-12-05 公式 LINE 連携（段階1: つなぐ）。鍵はアプリで暗号化してから入れる（lib/pro/secretBox.ts）
+CREATE TABLE IF NOT EXISTS pro_line_channel (
+  pro_id            integer PRIMARY KEY REFERENCES pro_account(id),
+  webhook_key       text NOT NULL UNIQUE,            -- 受け口の URL に入れる、推測できない文字列
+  bot_user_id       text NOT NULL,                   -- 公式 LINE の ID（Webhook の destination と同じ）
+  bot_basic_id      text,                            -- @xxxx
+  bot_name          text,
+  channel_secret    text NOT NULL,                   -- 暗号化したチャネルシークレット（署名の確認に使う）
+  access_token      text NOT NULL,                   -- 暗号化したチャネルアクセストークン
+  connected_at      timestamptz NOT NULL DEFAULT now(),
+  last_webhook_at   timestamptz                      -- 最後に受け口へ届いた日時（つながっているかの目安）
+);
+
+-- 2026-12-05 公式 LINE の友だち（連携してから友だち追加・ブロックした人）。名前は LINE の表示名だけ
+CREATE TABLE IF NOT EXISTS pro_line_friend (
+  pro_id        integer NOT NULL REFERENCES pro_account(id),
+  line_user_id  text NOT NULL,
+  display_name  text,
+  followed_at   timestamptz,
+  blocked_at    timestamptz,                         -- ブロック中なら日時、解除・追加し直しで空に戻す
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (pro_id, line_user_id)
+);

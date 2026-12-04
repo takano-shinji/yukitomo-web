@@ -1,0 +1,185 @@
+import "server-only";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { db } from "./db";
+import { openSecret, sealSecret, secretBoxReady } from "./secretBox";
+
+/**
+ * 公式 LINE 連携（段階1: つなぐ）。
+ * - プロが自分の Messaging API チャネルのシークレットとアクセストークンを貼る → 暗号化して保存
+ * - 受け口（Webhook）で友だち追加・ブロックを記録する
+ * 使う LINE の API は「ボットの情報」「プロフィール」だけ（段階1では送信しない）。
+ */
+
+type Body = Record<string, unknown>;
+type LineResult = { status: number; data: unknown };
+const ok = (data: unknown): LineResult => ({ status: 200, data });
+const inputError = (field: string): LineResult => ({ status: 400, data: { errorCode: "invalidInput", field } });
+const error = (errorCode: string, status = 400): LineResult => ({ status, data: { errorCode } });
+
+export const LINE_ACTIONS = {
+  getLine: "GET",
+  connectLine: "POST",
+  disconnectLine: "POST",
+} as const;
+export type LineAction = keyof typeof LINE_ACTIONS;
+
+const CHANNEL_SECRET = /^[0-9a-f]{32}$/;
+/** 長期のチャネルアクセストークン（英数字と + / = 。長さに幅を持たせる） */
+const ACCESS_TOKEN = /^[A-Za-z0-9+/=]{100,400}$/;
+const LINE_API = "https://api.line.me";
+
+/** LINE の「ボットの情報」。トークンが本物かの確認にも使う */
+async function botInfo(token: string): Promise<{ userId: string; basicId?: string; displayName?: string } | "invalid" | "error"> {
+  try {
+    const res = await fetch(`${LINE_API}/v2/bot/info`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    if (res.status === 401 || res.status === 403) return "invalid";
+    if (!res.ok) return "error";
+    const j = (await res.json()) as Body;
+    if (typeof j.userId !== "string") return "error";
+    return { userId: j.userId, basicId: typeof j.basicId === "string" ? j.basicId : undefined, displayName: typeof j.displayName === "string" ? j.displayName : undefined };
+  } catch {
+    return "error";
+  }
+}
+
+async function friendCounts(proId: number) {
+  const rows = await db()`
+    SELECT count(*) FILTER (WHERE blocked_at IS NULL AND followed_at IS NOT NULL)::int AS friends,
+           count(*) FILTER (WHERE blocked_at IS NOT NULL)::int AS blocked
+    FROM pro_line_friend WHERE pro_id = ${proId}`;
+  return { friendCount: Number(rows[0]?.friends ?? 0), blockedCount: Number(rows[0]?.blocked ?? 0) };
+}
+
+/** 管理画面に出す状態。鍵そのものは返さない */
+async function lineStatus(proId: number) {
+  const rows = await db()`
+    SELECT webhook_key, bot_basic_id, bot_name,
+           to_char(connected_at AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM-DD HH24:MI') AS connected_at,
+           to_char(last_webhook_at AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM-DD HH24:MI') AS last_webhook_at
+    FROM pro_line_channel WHERE pro_id = ${proId}`;
+  const r = rows[0];
+  if (!r) return { connected: false, ready: secretBoxReady() };
+  return {
+    connected: true,
+    ready: secretBoxReady(),
+    botName: r.bot_name ?? "",
+    basicId: r.bot_basic_id ?? "",
+    /** 受け口の URL のうしろ（/api/line/webhook/<これ>）。前半は管理画面で今のサイトの URL を付ける */
+    webhookPath: `/api/line/webhook/${r.webhook_key}`,
+    connectedAt: r.connected_at,
+    lastWebhookAt: r.last_webhook_at ?? null,
+    ...(await friendCounts(proId)),
+  };
+}
+
+export async function runLineAction(proId: number, action: LineAction, body: Body | null): Promise<LineResult> {
+  const sql = db();
+  switch (action) {
+    case "getLine":
+      return ok(await lineStatus(proId));
+    case "connectLine": {
+      if (!secretBoxReady()) return error("tokenKeyMissing", 503);
+      const secret = typeof body?.channelSecret === "string" ? body.channelSecret.trim() : "";
+      const token = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+      if (!CHANNEL_SECRET.test(secret)) return inputError("channelSecret");
+      if (!ACCESS_TOKEN.test(token)) return inputError("accessToken");
+      const info = await botInfo(token);
+      if (info === "invalid") return error("lineTokenInvalid");
+      if (info === "error") return error("lineUnavailable", 502);
+      // ほかのプロがすでにつないでいる公式 LINE は受けない（同じ公式 LINE は1人のプロだけ）
+      const taken = await sql`SELECT 1 FROM pro_line_channel WHERE bot_user_id = ${info.userId} AND pro_id <> ${proId}`;
+      if (taken.length > 0) return error("lineAlreadyLinked", 409);
+      // つなぎ直しでも受け口の URL は変えない（LINE 側の設定をやり直さなくてよいように）
+      const webhookKey = randomBytes(24).toString("hex");
+      await sql`
+        INSERT INTO pro_line_channel (pro_id, webhook_key, bot_user_id, bot_basic_id, bot_name, channel_secret, access_token)
+        VALUES (${proId}, ${webhookKey}, ${info.userId}, ${info.basicId ?? null}, ${info.displayName ?? null}, ${sealSecret(secret)}, ${sealSecret(token)})
+        ON CONFLICT (pro_id) DO UPDATE SET
+          bot_user_id = EXCLUDED.bot_user_id, bot_basic_id = EXCLUDED.bot_basic_id, bot_name = EXCLUDED.bot_name,
+          channel_secret = EXCLUDED.channel_secret, access_token = EXCLUDED.access_token, connected_at = now()`;
+      return ok(await lineStatus(proId));
+    }
+    case "disconnectLine":
+      // 鍵を消す。友だちの記録は残す（つなぎ直したときに使う）
+      await sql`DELETE FROM pro_line_channel WHERE pro_id = ${proId}`;
+      return ok(await lineStatus(proId));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 受け口（Webhook）
+// ---------------------------------------------------------------------------
+
+/** LINE の署名（x-line-signature）を確かめる。本文はそのままの文字列で比べる */
+export function validLineSignature(channelSecret: string, rawBody: string, signature: string | null): boolean {
+  if (!signature) return false;
+  const expected = createHmac("sha256", channelSecret).update(rawBody, "utf8").digest();
+  let given: Buffer;
+  try {
+    given = Buffer.from(signature, "base64");
+  } catch {
+    return false;
+  }
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+async function displayName(token: string, userId: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${LINE_API}/v2/bot/profile/${encodeURIComponent(userId)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    if (!res.ok) return null;
+    const j = (await res.json()) as Body;
+    return typeof j.displayName === "string" ? j.displayName.slice(0, 100) : null;
+  } catch {
+    return null;
+  }
+}
+
+const USER_ID = /^U[0-9a-f]{32}$/;
+
+/**
+ * 受け口に届いたものを処理する。返すのは HTTP ステータスだけ（LINE へは中身を返さない）。
+ * - 受け口の文字列が知らない／署名が合わない／宛先の公式 LINE が違う → 401（何もしない）
+ * - 友だち追加（follow）→ 記録（ブロック解除も同じ）、ブロック（unfollow）→ ブロックの日時
+ */
+export async function handleLineWebhook(webhookKey: string, rawBody: string, signature: string | null): Promise<number> {
+  if (!/^[0-9a-f]{48}$/.test(webhookKey)) return 404;
+  const sql = db();
+  const rows = await sql`SELECT pro_id, bot_user_id, channel_secret, access_token FROM pro_line_channel WHERE webhook_key = ${webhookKey}`;
+  const ch = rows[0];
+  if (!ch) return 404;
+  const secret = openSecret(String(ch.channel_secret));
+  if (!secret || !validLineSignature(secret, rawBody, signature)) return 401;
+
+  let payload: Body;
+  try {
+    payload = JSON.parse(rawBody) as Body;
+  } catch {
+    return 400;
+  }
+  if (payload.destination !== ch.bot_user_id) return 401;
+  const proId = Number(ch.pro_id);
+  await sql`UPDATE pro_line_channel SET last_webhook_at = now() WHERE pro_id = ${proId}`;
+
+  const events = Array.isArray(payload.events) ? (payload.events as Body[]) : [];
+  for (const ev of events) {
+    const source = ev.source as Body | undefined;
+    const userId = source?.type === "user" && typeof source.userId === "string" && USER_ID.test(source.userId) ? source.userId : null;
+    if (!userId) continue;
+    if (ev.type === "follow") {
+      const token = openSecret(String(ch.access_token));
+      const name = token ? await displayName(token, userId) : null;
+      await sql`
+        INSERT INTO pro_line_friend (pro_id, line_user_id, display_name, followed_at)
+        VALUES (${proId}, ${userId}, ${name}, now())
+        ON CONFLICT (pro_id, line_user_id) DO UPDATE SET
+          display_name = COALESCE(EXCLUDED.display_name, pro_line_friend.display_name),
+          followed_at = now(), blocked_at = NULL, updated_at = now()`;
+    } else if (ev.type === "unfollow") {
+      await sql`
+        INSERT INTO pro_line_friend (pro_id, line_user_id, blocked_at)
+        VALUES (${proId}, ${userId}, now())
+        ON CONFLICT (pro_id, line_user_id) DO UPDATE SET blocked_at = now(), updated_at = now()`;
+    }
+  }
+  return 200;
+}

@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { focusRing } from "@/app/shop/ui";
 
 /** 差し込めるもの。{申込で聞く項目の名前} も、その答えに置き換わる（例: {電話番号}） */
-const TAGS = ["お名前", "イベント名", "日にち", "場所", "金額", "支払い", "問い合わせ先"] as const;
+const TAGS = ["お名前", "イベント名", "日にち", "場所", "金額", "支払い", "問い合わせ先", "参加URL"] as const;
 
 /** プレビュー用の見本 */
 const SAMPLE: Record<string, string> = {
@@ -15,6 +15,7 @@ const SAMPLE: Record<string, string> = {
   金額: "44,000円/1day",
   支払い: "現地払い",
   問い合わせ先: "LINE: @example",
+  参加URL: "https://meet.google.com/abc-defg-hij",
 };
 
 export function fillReplyTemplate(text: string, values: Record<string, string>): string {
@@ -85,6 +86,9 @@ export default function ReplyTemplateField({
       />
       <p className="text-xs text-gray-500">
         申込で聞く項目の名前を {"{"}と{"}"} で囲むと、その答えが入ります（例: {"{電話番号}"}）。メールは、申込の項目に「メールアドレス」があるときだけ、あなたの Gmail から送られます（送信の仕組みは準備中です）。
+      </p>
+      <p className="text-xs text-gray-500">
+        {"{参加URL}"} には、オンラインの日程で設定した会議の URL（Google Meet・Zoom・Teams）が入ります（申し込んだ日程のもの）。オンラインでない日程では空になります。
       </p>
       {value.trim() && (
         <div className="rounded-lg bg-[#fafafa] p-3">

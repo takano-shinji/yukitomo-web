@@ -9,13 +9,18 @@ import jaLocale from "@fullcalendar/core/locales/ja";
 import type { DatesSetArg, EventClickArg } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
-import { FULL_COLOR, lessonColorOrDefault, lessonTextColor, type ProCalendar, type ProCalendarSchedule } from "@/lib/pro/shared";
+import Link from "next/link";
+import { customFields, dayMark, EMAIL_LABEL, FULL_COLOR, lessonColorOrDefault, lessonTextColor, MAX_ANSWER_LEN, NAME_LABEL, normalizeOnlineUrl, PHONE_LABEL, placeText, timeRangeText, type ProCalendar, type ProCalendarLoop, type ProCalendarSchedule, type ProLoopSlot } from "@/lib/pro/shared";
 import { saveApplyDone } from "./applyDone";
 
-const RECEIVER_URL = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
 const PAYMENT_LABELS: Record<number, string> = { 1: "現地払い", 2: "事前払い" };
 
-type Panel = { kind: "none" } | { kind: "day"; date: string } | { kind: "detail"; id: string };
+type Panel =
+  | { kind: "none" }
+  | { kind: "day"; date: string }
+  | { kind: "detail"; id: string }
+  /** ループ設定の枠を選んだところ */
+  | { kind: "slot"; id: string; date: string; start: string };
 
 function nextDay(ymd: string): string {
   const [y, m, d] = ymd.split("-").map(Number);
@@ -32,8 +37,13 @@ function formatDate(ymd: string): string {
 
 const SUBMIT_ERRORS: Record<string, string> = {
   full: "満員のため受け付けられませんでした。",
+  closed: "このイベントは申し込みを締め切りました。",
+  already: "このメールアドレスでは、すでに申し込まれています。",
+  taken: "この時間は、ほかの予約が入ったため受け付けられませんでした。別の時間をお選びください。",
   missing: "必須の項目が空です。",
-  too_long: "入力が長すぎます（200文字まで）。",
+  email: "メールアドレスの形を確認してください。",
+  phone: "電話番号は数字とハイフンで入れてください。",
+  too_long: "入力が長すぎます。",
   busy: "混み合っています。少し待ってからもう一度お試しください。",
   invalid: "送信内容を読み取れませんでした。",
 };
@@ -45,31 +55,15 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
   const searchParams = useSearchParams();
   const linkedEvent = /^[0-9]{1,9}$/.test(searchParams.get("event") ?? "") ? searchParams.get("event")! : "";
   const linkedDate = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(searchParams.get("date") ?? "") ? searchParams.get("date")! : "";
+  // ループ設定の枠から来たとき（&slot=1）は、その日の時間帯の一覧を開く
+  const linkedSlot = searchParams.get("slot") === "1" && linkedDate !== "";
   const [schedules, setSchedules] = useState<ProCalendarSchedule[]>(initial.scheduleList);
-  const [receiverUrl] = useState(initial.receiverUrl && RECEIVER_URL.test(initial.receiverUrl) ? initial.receiverUrl : "");
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const [countError, setCountError] = useState(false);
-  const [panel, setPanel] = useState<Panel>(linkedEvent ? { kind: "detail", id: linkedEvent } : { kind: "none" });
+  const [loops, setLoops] = useState<ProCalendarLoop[]>(initial.loopList ?? []);
+  const [panel, setPanel] = useState<Panel>(
+    linkedSlot ? { kind: "day", date: linkedDate } : linkedEvent ? { kind: "detail", id: linkedEvent } : { kind: "none" },
+  );
   const panelRef = useRef<HTMLDivElement>(null);
   const viewMonth = useRef<Date | null>(null);
-
-  /** 申込数は受け取り口（プロの Google）に直接聞く。雪ともサーバーは数も中身も持たない */
-  const loadCounts = useCallback(
-    async (list: ProCalendarSchedule[]) => {
-      const ids = list.filter((s) => s.capacity != null).map((s) => s.id);
-      if (!receiverUrl || ids.length === 0) return;
-      try {
-        const res = await fetch(`${receiverUrl}?action=counts&ids=${ids.join(",")}`);
-        const data = (await res.json()) as { ok: boolean; counts?: Record<string, number> };
-        if (!data.ok || !data.counts) throw new Error("bad");
-        setCounts((prev) => ({ ...prev, ...data.counts }));
-        setCountError(false);
-      } catch {
-        setCountError(true);
-      }
-    },
-    [receiverUrl],
-  );
 
   const load = useCallback(async () => {
     const base = viewMonth.current;
@@ -84,10 +78,17 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
     );
     const map = new Map<string, ProCalendarSchedule>();
     results.forEach((r) => r?.scheduleList.forEach((s) => map.set(s.id, s)));
-    const list = [...map.values()];
-    setSchedules(list);
-    loadCounts(list);
-  }, [accountId, loadCounts]);
+    setSchedules([...map.values()]);
+    // ループ設定は月ごとに枠が分かれて届くので、同じループ設定の枠をまとめる
+    const loopMap = new Map<string, ProCalendarLoop>();
+    results.forEach((r) =>
+      r?.loopList?.forEach((l) => {
+        const prev = loopMap.get(l.id);
+        loopMap.set(l.id, prev ? { ...l, slots: [...prev.slots, ...l.slots] } : l);
+      }),
+    );
+    setLoops([...loopMap.values()]);
+  }, [accountId]);
 
   function onDatesSet(arg: DatesSetArg) {
     viewMonth.current = arg.view.currentStart;
@@ -100,23 +101,56 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
   }
 
   function remaining(s: ProCalendarSchedule): number | null {
-    if (s.capacity == null || counts[s.id] == null) return null;
-    return Math.max(s.capacity - counts[s.id], 0);
+    // 申込数は雪ともが数える（数だけで、誰が申し込んだかは出さない）
+    if (s.capacity == null) return null;
+    return Math.max(s.capacity - (s.appliedCount ?? 0), 0);
   }
 
   function title(s: ProCalendarSchedule): string {
     const r = remaining(s);
-    if (r === 0) return `${s.eventName}（満員）`;
-    if (r != null) return `${s.eventName}（残り${r}）`;
-    return s.eventName;
+    const name = `${s.startTime ? `${timeRangeText(s.startTime)} ` : ""}${s.eventName}`;
+    if (r === 0) return `${name}（満員）`;
+    if (r != null) return `${name}（残り${r}）`;
+    return name;
   }
 
   const selected = panel.kind === "detail" ? schedules.find((s) => s.id === panel.id) : undefined;
   const dayList = panel.kind === "day" ? schedules.filter((s) => s.startDate <= panel.date && panel.date <= s.endDate) : [];
+  // ループ設定: その日の枠
+  const dayLoops = panel.kind === "day" ? loops.flatMap((l) => {
+    const slots = l.slots.filter((x) => x.date === panel.date);
+    return slots.length > 0 ? [{ loop: l, slots }] : [];
+  }) : [];
+  const selectedLoop = panel.kind === "slot" ? loops.find((l) => l.id === panel.id) : undefined;
+  const selectedSlot = panel.kind === "slot" ? selectedLoop?.slots.find((x) => x.date === panel.date && x.start === panel.start) : undefined;
+
+  // カレンダーには、ループ設定ごと・日ごとに ○△× を1つ出す
+  const loopEvents = loops.flatMap((l) => {
+    const byDate = new Map<string, ProLoopSlot[]>();
+    for (const x of l.slots) byDate.set(x.date, [...(byDate.get(x.date) ?? []), x]);
+    return [...byDate.entries()].map(([date, slots]) => {
+      const mark = dayMark(slots, l.capacity ?? 1);
+      const full = mark === "×";
+      // 出す時刻は、その日の一番早い空き（満席の日は一番早い枠）
+      const first = slots.find((x) => x.remaining > 0) ?? slots[0];
+      return {
+        id: `loop-${l.id}-${date}`,
+        title: `${mark} ${timeRangeText(first.start)}〜 ${l.eventName}`,
+        start: date,
+        allDay: true,
+        extendedProps: { sortKey: first.start, loopDate: date },
+        color: full ? FULL_COLOR : lessonColorOrDefault(l.lessonColor),
+        textColor: full ? "#ffffff" : lessonTextColor(l.lessonColor),
+      };
+    });
+  });
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-sm text-gray-600">予定を押すと、下に詳細と申し込みフォームが出ます。</p>
+      <p className="text-sm text-gray-600">
+        予定を押すと、下に詳細と申し込みフォームが出ます。
+        {loops.length > 0 && "「○ 空きあり・△ 残りわずか・× 満席」の予定は、押すとその日の時間帯から選べます。"}
+      </p>
       <div className="pro-calendar text-sm">
         <FullCalendar
           plugins={[dayGridPlugin, interactionPlugin]}
@@ -125,33 +159,63 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
           locale={jaLocale}
           height="auto"
           dayMaxEvents={3}
+          eventOrder="sortKey,title"
           dayCellContent={(arg) => arg.dayNumberText.replace("日", "")}
           headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
-          events={schedules.map((s) => ({
+          events={[...schedules.map((s) => ({
             id: s.id,
             title: title(s),
             start: s.startDate,
             end: nextDay(s.endDate),
             allDay: true,
+            // 同じ日の中は時間の早い順（時間なしは先頭）
+            extendedProps: { sortKey: s.startTime ?? "" },
             color: remaining(s) === 0 ? FULL_COLOR : lessonColorOrDefault(s.lessonColor),
             textColor: remaining(s) === 0 ? "#ffffff" : lessonTextColor(s.lessonColor),
-          }))}
+          })), ...loopEvents]}
           datesSet={onDatesSet}
           eventClick={(arg: EventClickArg) => {
             arg.jsEvent.preventDefault();
-            show({ kind: "detail", id: arg.event.id });
+            const loopDate = arg.event.extendedProps.loopDate as string | undefined;
+            show(loopDate ? { kind: "day", date: loopDate } : { kind: "detail", id: arg.event.id });
           }}
           dateClick={(arg: DateClickArg) => show({ kind: "day", date: arg.dateStr })}
         />
       </div>
-      {countError && <p className="text-xs text-gray-500">残り人数を読み込めませんでした。申し込みのときに満員かどうかを確認します。</p>}
 
       <div ref={panelRef} className="scroll-mt-4">
         {panel.kind === "day" && (
           <section className="rounded-xl border border-gray-200 p-4 flex flex-col gap-3">
             <h2 className="text-lg font-bold text-[#3d3d3d]">{formatDate(panel.date)}</h2>
+            {dayLoops.map(({ loop, slots }) => (
+              <div key={loop.id} className="flex flex-col gap-2">
+                <p className="font-bold text-[#3d3d3d]">
+                  {loop.eventName}
+                  <span className="ml-2 text-xs font-normal text-gray-500">時間を選んでください（1枠{loop.capacity ?? 1}人）</span>
+                </p>
+                <ul className="flex flex-wrap gap-2">
+                  {slots.map((x) => (
+                    <li key={x.start}>
+                      <button
+                        type="button"
+                        disabled={x.remaining === 0}
+                        className={`min-h-11 rounded-lg border px-3 text-sm font-bold ${
+                          x.remaining === 0
+                            ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400"
+                            : "border-[#1a3060] text-[#1a3060] hover:bg-[#f0f4fa]"
+                        } ${focusRing}`}
+                        onClick={() => show({ kind: "slot", id: loop.id, date: x.date, start: x.start })}
+                      >
+                        {timeRangeText(x.start, x.end)}
+                        <span className="ml-1 text-xs font-normal">{x.remaining === 0 ? "満席" : `残り${x.remaining}`}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
             {dayList.length === 0 ? (
-              <p className="text-sm text-gray-600">この日の予定はありません。</p>
+              dayLoops.length === 0 && <p className="text-sm text-gray-600">この日の予定はありません。</p>
             ) : (
               <ul className="flex flex-col divide-y divide-gray-100">
                 {dayList.map((s) => (
@@ -172,9 +236,20 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
             accountId={accountId}
             accountName={initial.accountName}
             schedule={selected}
-            receiverUrl={receiverUrl}
             remaining={remaining(selected)}
-            onSubmitted={() => loadCounts(schedules)}
+            onSubmitted={load}
+          />
+        )}
+        {selectedLoop && selectedSlot && (
+          <EventDetail
+            key={`${selectedLoop.id}-${selectedSlot.date}-${selectedSlot.start}`}
+            accountId={accountId}
+            accountName={initial.accountName}
+            schedule={selectedLoop}
+            slot={selectedSlot}
+            remaining={selectedSlot.remaining}
+            onSubmitted={load}
+            onBack={() => show({ kind: "day", date: selectedSlot.date })}
           />
         )}
       </div>
@@ -186,62 +261,86 @@ function EventDetail({
   accountId,
   accountName,
   schedule: s,
-  receiverUrl,
+  slot,
   remaining,
   onSubmitted,
+  onBack,
 }: {
   accountId: string;
   accountName: string;
   schedule: ProCalendarSchedule;
-  receiverUrl: string;
+  /** ループ設定の枠に申し込むとき */
+  slot?: ProLoopSlot;
   remaining: number | null;
   onSubmitted: () => void;
+  onBack?: () => void;
 }) {
   const router = useRouter();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [website, setWebsite] = useState("");
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const isFull = remaining === 0;
-  const canApply = Boolean(receiverUrl) && s.applyFields.length > 0;
-  const period = s.startDate === s.endDate ? formatDate(s.startDate) : `${formatDate(s.startDate)} 〜 ${formatDate(s.endDate)}`;
+  // お名前・メールアドレスはいつも聞く。電話番号はプロが項目に入れたときだけ
+  const custom = customFields(s.applyFields);
+  const phoneField = custom.find((f) => f.label === PHONE_LABEL);
+  const others = custom.filter((f) => f.label !== PHONE_LABEL);
+  const missingRequired =
+    !name.trim() || !email.trim() || (phoneField?.required && !phone.trim()) || others.some((f) => f.required && !(answers[f.label] ?? "").trim());
+  const days = s.startDate === s.endDate ? formatDate(s.startDate) : `${formatDate(s.startDate)} 〜 ${formatDate(s.endDate)}`;
+  const period = slot
+    ? `${formatDate(slot.date)} ${timeRangeText(slot.start, slot.end)}`
+    : s.startTime
+      ? `${days} ${timeRangeText(s.startTime, s.endTime)}`
+      : days;
+  // オンラインのループ設定は、参加用のリンクを枠ごとに支払いの確認後に送る
+  const meetLater = Boolean(slot) && s.placeType === "online";
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSending(true);
     setResult(null);
     try {
-      // Content-Type を text/plain にして事前確認（CORS preflight）を起こさない。送り先はプロの受け取り口だけ
-      const res = await fetch(receiverUrl, {
+      // 定員・締め切りは雪ともサーバーが確かめる（ここから送る値は信用されない）
+      const res = await fetch(`/api/pros/${accountId}/apply`, {
         method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           eventId: s.id,
-          eventName: s.eventName,
-          capacity: s.capacity ?? 0,
-          fields: s.applyFields,
+          ...(slot ? { slotDate: slot.date, slotStart: slot.start } : {}),
+          name,
+          email,
+          phone,
           answers,
           website,
         }),
       });
-      const data = (await res.json()) as { ok: boolean; error?: string; field?: string };
+      const data = (await res.json()) as { ok: boolean; error?: string; field?: string; meetUrl?: string };
       if (data.ok) {
         // 完了画面へ。渡すのはイベントの情報だけで、入力された個人情報は渡さない
         saveApplyDone({
           accountName,
           eventName: s.eventName,
           period,
-          place: `${s.skiAreaName ?? ""}${s.freeSkiAreaName ? `（${s.freeSkiAreaName}）` : ""}`,
+          place: placeText(s),
           payment: PAYMENT_LABELS[s.paymentType] ? `${PAYMENT_LABELS[s.paymentType]}${s.paymentNote ? `（${s.paymentNote}）` : ""}` : "",
           contact: s.contactAddress,
+          meetUrl: normalizeOnlineUrl(data.meetUrl)?.url,
+          meetLater,
         });
+        setName("");
+        setEmail("");
+        setPhone("");
         setAnswers({});
         router.push(`/pros/${accountId}/thanks`);
         return;
       } else {
         const base = SUBMIT_ERRORS[data.error ?? ""] ?? "申し込めませんでした。もう一度お試しください。";
         setResult({ ok: false, text: data.field ? `${base}（${data.field}）` : base });
-        if (data.error === "full") onSubmitted();
+        if (data.error === "full" || data.error === "closed" || data.error === "taken") onSubmitted();
       }
     } catch {
       setResult({ ok: false, text: "送信できませんでした。通信状況を確認してください。" });
@@ -253,6 +352,11 @@ function EventDetail({
 
   return (
     <section className="rounded-xl border border-gray-200 p-4 md:p-6 flex flex-col gap-4">
+      {onBack && (
+        <button type="button" className={`self-start text-sm underline text-[#1a3060] ${focusRing}`} onClick={onBack}>
+          ← 時間を選び直す
+        </button>
+      )}
       <h2 className="text-lg md:text-xl font-bold text-[#3d3d3d]">{s.eventName}</h2>
       <dl className="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-2 text-sm">
         {s.lessonTitle && s.lessonId && (
@@ -268,13 +372,10 @@ function EventDetail({
         <dt className="text-gray-500">日にち</dt>
         <dd>{period}</dd>
         <dt className="text-gray-500">場所</dt>
-        <dd>
-          {s.skiAreaName}
-          {s.freeSkiAreaName ? `（${s.freeSkiAreaName}）` : ""}
-        </dd>
+        <dd>{placeText(s)}</dd>
         {s.capacity != null && (
           <>
-            <dt className="text-gray-500">定員</dt>
+            <dt className="text-gray-500">{slot ? "1枠の人数" : "定員"}</dt>
             <dd>
               {s.capacity}人{remaining != null ? (isFull ? "・満員" : `・残り${remaining}人`) : ""}
             </dd>
@@ -297,49 +398,89 @@ function EventDetail({
         )}
       </dl>
       {s.comment && <p className="whitespace-pre-wrap text-sm text-[#3d3d3d]">{s.comment}</p>}
-
-      {!canApply ? (
-        <p className="text-sm text-gray-600">このイベントはWEBからの申し込みを受け付けていません。{s.contactAddress ? "問い合わせ先にご連絡ください。" : ""}</p>
-      ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 border-t border-gray-100 pt-4" noValidate>
-          <h3 className="text-base font-bold text-[#3d3d3d]">申し込む</h3>
-          {s.applyFields.map((f) => (
-            <label key={f.label} className="flex flex-col gap-1 text-sm text-[#3d3d3d]">
-              <span>
-                {f.label}
-                {f.required && <span className="ml-1 text-xs text-red-700">必須</span>}
-              </span>
-              <input
-                className={`min-h-11 rounded-lg border border-gray-300 px-3 text-base ${focusRing}`}
-                value={answers[f.label] ?? ""}
-                maxLength={200}
-                required={f.required}
-                onChange={(e) => setAnswers({ ...answers, [f.label]: e.target.value })}
-              />
-            </label>
-          ))}
-          {/* 人には見えない欄（機械による送信よけ） */}
-          <div className="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
-            <label>
-              ウェブサイト
-              <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
-            </label>
-          </div>
-          <p className="text-xs text-gray-500">入力した情報は主催者に直接送られ、雪ともは受け取りません。</p>
-          <button
-            type="submit"
-            className={btnPrimary}
-            disabled={sending || isFull || s.applyFields.some((f) => f.required && !(answers[f.label] ?? "").trim())}
-          >
-            {isFull ? "満員です" : sending ? "送信中…" : "申し込む"}
-          </button>
-          {result && (
-            <p role="status" className={`text-sm font-bold ${result.ok ? "text-green-700" : "text-red-700"}`}>
-              {result.text}
-            </p>
-          )}
-        </form>
+      {meetLater && (
+        <p className="rounded-lg bg-[#f0f4fa] px-3 py-2 text-sm text-[#3d3d3d]">
+          参加用のリンクは、お支払いの確認後に、主催者からメールでお送りします。
+        </p>
       )}
+
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 border-t border-gray-100 pt-4" noValidate>
+        <h3 className="text-base font-bold text-[#3d3d3d]">申し込む</h3>
+        <TextField label={NAME_LABEL} required value={name} maxLength={100} autoComplete="name" onChange={setName} />
+        <TextField label={EMAIL_LABEL} required type="email" value={email} maxLength={254} autoComplete="email" onChange={setEmail} />
+        {phoneField && (
+          <TextField label={PHONE_LABEL} required={phoneField.required} type="tel" value={phone} maxLength={20} autoComplete="tel" onChange={setPhone} />
+        )}
+        {others.map((f) => (
+          <TextField
+            key={f.label}
+            label={f.label}
+            required={f.required}
+            value={answers[f.label] ?? ""}
+            maxLength={MAX_ANSWER_LEN}
+            onChange={(v) => setAnswers({ ...answers, [f.label]: v })}
+          />
+        ))}
+        {/* 人には見えない欄（機械による送信よけ） */}
+        <div className="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
+          <label>
+            ウェブサイト
+            <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+          </label>
+        </div>
+        <p className="text-xs text-gray-500">
+          入力した情報は、{accountName}さんと雪ともが、この申し込みの対応のためだけに使います。くわしくは
+          <Link href="/privacy" className="underline text-[#1a3060]">
+            プライバシーポリシー
+          </Link>
+          をご覧ください。
+        </p>
+        <button type="submit" className={btnPrimary} disabled={sending || isFull || Boolean(missingRequired)}>
+          {isFull ? "満員です" : sending ? "送信中…" : "申し込む"}
+        </button>
+        {result && (
+          <p role="status" className={`text-sm font-bold ${result.ok ? "text-green-700" : "text-red-700"}`}>
+            {result.text}
+          </p>
+        )}
+      </form>
     </section>
+  );
+}
+
+function TextField({
+  label,
+  required,
+  value,
+  onChange,
+  maxLength,
+  type = "text",
+  autoComplete,
+}: {
+  label: string;
+  required?: boolean;
+  value: string;
+  onChange: (v: string) => void;
+  maxLength: number;
+  type?: "text" | "email" | "tel";
+  autoComplete?: string;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-sm text-[#3d3d3d]">
+      <span>
+        {label}
+        {required && <span className="ml-1 text-xs text-red-700">必須</span>}
+      </span>
+      <input
+        type={type}
+        className={`min-h-11 rounded-lg border border-gray-300 px-3 text-base ${focusRing}`}
+        value={value}
+        maxLength={maxLength}
+        required={required}
+        autoComplete={autoComplete}
+        inputMode={type === "tel" ? "tel" : type === "email" ? "email" : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
   );
 }

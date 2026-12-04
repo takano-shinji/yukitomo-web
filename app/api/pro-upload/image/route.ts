@@ -35,10 +35,13 @@ export async function POST(request: Request) {
   if (length > MAX_BYTES + 64 * 1024) return Response.json({ errorCode: "imageTooLarge" }, { status: 413, headers: noStore });
 
   let file: File | null = null;
+  let folder = "lessons";
   try {
     const form = await request.formData();
     const f = form.get("file");
     file = f instanceof File ? f : null;
+    // 顔写真・トップ画像はレッスンの画像と分けて置く
+    if (form.get("use") === "profile") folder = "profile";
   } catch {
     file = null;
   }
@@ -49,7 +52,7 @@ export async function POST(request: Request) {
   const kind = sniff(bytes);
   if (!kind) return Response.json({ errorCode: "imageType" }, { status: 400, headers: noStore });
 
-  const blob = await put(`${proImageFolder(pro.id)}lessons/${randomUUID()}.${kind.ext}`, Buffer.from(bytes), {
+  const blob = await put(`${proImageFolder(pro.id)}${folder}/${randomUUID()}.${kind.ext}`, Buffer.from(bytes), {
     access: "public",
     contentType: kind.type,
     addRandomSuffix: false,

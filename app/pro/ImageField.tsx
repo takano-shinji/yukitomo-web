@@ -30,9 +30,10 @@ async function shrink(file: File): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b), "image/jpeg", JPEG_QUALITY));
 }
 
-async function upload(blob: Blob): Promise<{ url?: string; error?: string }> {
+async function upload(blob: Blob, use?: "profile"): Promise<{ url?: string; error?: string }> {
   const form = new FormData();
   form.append("file", blob, "image.jpg");
+  if (use) form.append("use", use);
   try {
     const res = await fetch("/api/pro-upload/image", { method: "POST", body: form, cache: "no-store" });
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
@@ -138,6 +139,89 @@ export default function ImageField({
         </div>
       )}
       <span className="text-xs text-gray-500">{max} 枚まで。1枚目が代表の画像になります。写真は自動で小さくしてから保存します。</span>
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 1枚だけの写真（顔写真・トップ画像）。選ぶと縮めてアップロードし、その URL を返す。
+ * shape: "round" は丸く（顔写真）、"wide" は横長（トップ画像）で見本を出す。
+ */
+export function PhotoField({
+  id,
+  label,
+  hint,
+  shape,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  shape: "round" | "wide";
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  async function handleFile(file: File | undefined) {
+    if (inputRef.current) inputRef.current.value = "";
+    if (!file) return;
+    setError("");
+    setBusy(true);
+    const blob = await shrink(file);
+    if (!blob) {
+      setBusy(false);
+      setError("この写真は読み込めませんでした。JPEG か PNG の写真を選んでください。");
+      return;
+    }
+    const r = await upload(blob, "profile");
+    setBusy(false);
+    if (r.url) onChange(r.url);
+    else setError(r.error ?? "");
+  }
+
+  const previewCls = shape === "round" ? "h-28 w-28 rounded-full" : "aspect-[3/1] w-full max-w-md rounded-lg";
+  return (
+    <div className="flex flex-col gap-2 text-sm text-[#3d3d3d]">
+      <span id={`${id}-label`}>{label}</span>
+      {value ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={value} alt={`${label}（いまの写真）`} className={`${previewCls} border border-gray-200 object-cover`} />
+      ) : (
+        <div className={`${previewCls} flex items-center justify-center border border-dashed border-gray-300 bg-gray-50 text-xs text-gray-400`}>未設定</div>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+          className="peer sr-only"
+          id={id}
+          aria-labelledby={`${id}-label`}
+          disabled={busy}
+          onChange={(e) => handleFile(e.target.files?.[0])}
+        />
+        <label
+          htmlFor={id}
+          className={`inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[#1a3060] px-4 text-sm font-bold text-[#1a3060] hover:bg-[#f0f4fa] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1a3060] ${busy ? "pointer-events-none opacity-60" : ""}`}
+        >
+          {busy ? "アップロード中…" : value ? "写真を変える" : "＋ 写真を選ぶ"}
+        </label>
+        {value && !busy && (
+          <button type="button" className={`min-h-11 text-sm underline text-red-700 ${focusRing}`} onClick={() => onChange("")}>
+            外す
+          </button>
+        )}
+      </div>
+      <span className="text-xs text-gray-500">{hint}</span>
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}

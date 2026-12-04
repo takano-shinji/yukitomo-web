@@ -9,6 +9,10 @@ export type ApplyDoneSummary = {
   place: string;
   payment: string;
   contact: string;
+  /** オンラインのとき、受け付けたあとにサーバーから返ってくる会議の URL（Meet・Zoom・Teams） */
+  meetUrl?: string;
+  /** オンラインのループ設定の枠。参加用のリンクは、支払いの確認後にメールで届く */
+  meetLater?: boolean;
 };
 
 const KEY = "yukitomo-pro-apply-done";

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getProCalendar, getProPage } from "@/lib/pro/service";
-import { isProduct, lessonColorOrDefault, type ProLesson } from "@/lib/pro/shared";
+import { isProduct, lessonColorOrDefault, timeRangeText, type ProLesson } from "@/lib/pro/shared";
 import { toYoutubeEmbed } from "@/lib/pro/youtube";
 import Gallery from "@/app/shop/[id]/Gallery";
 import ProPublicCalendar from "./ProPublicCalendar";
@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return {
     title: `${name}のスキーレッスン${area}`,
     description: page.greeting ? page.greeting.slice(0, 120) : `${name}のレッスン・スケジュールと申し込み。`,
-    openGraph: page.thumbnailUrl ? { images: [page.thumbnailUrl] } : undefined,
+    openGraph: page.heroUrl || page.thumbnailUrl ? { images: [(page.heroUrl || page.thumbnailUrl)!] } : undefined,
   };
 }
 
@@ -48,27 +48,56 @@ export default async function ProPublicPage({ params }: { params: Promise<{ id: 
     { label: "X", url: safeUrl(page.twitterUrl) },
     { label: "Facebook", url: safeUrl(page.facebookUrl) },
     { label: "TikTok", url: safeUrl(page.tikTokUrl) },
+    { label: "note", url: safeUrl(page.noteUrl) },
   ].filter((s) => s.url);
   const lineUrl = safeUrl(page.lineUrl);
   const videoUrl = safeUrl(page.videoUrl);
+  const heroUrl = safeUrl(page.heroUrl);
+  const hero = heroUrl != null;
   const lessons = page.lessonList.filter((l) => !isProduct(l));
   const products = page.lessonList.filter((l) => isProduct(l) && safeUrl(l.paymentUrl));
 
   return (
     <main className="max-w-5xl mx-auto w-full px-4 py-10 md:py-14 flex flex-col gap-12">
-      {/* プロフィール */}
-      <section className="flex flex-col items-center gap-4 text-center md:flex-row md:items-start md:text-left md:gap-8">
+      {/*
+        トップ画像とプロフィール。
+        トップ画像があるとき: 画像の真ん中に「スキーレッスン」と名前を白い文字で乗せ（雪の白でも読めるよう下から暗くする）、
+        顔写真は画像の下端の真ん中に重ね、その下を中央揃えにする。ないときは今までどおり（顔写真の横に名前）。
+      */}
+      <div className="flex flex-col">
+      {heroUrl && (
+        <div className="relative overflow-hidden rounded-xl">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={heroUrl} alt="" className="aspect-[16/10] w-full object-cover md:aspect-[3/1]" />
+          <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black/65 via-black/30 to-black/5" />
+          <div className={`absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center text-white ${page.thumbnailUrl ? "pb-8 md:pb-16" : ""}`}>
+            <p className="text-xs font-bold tracking-widest drop-shadow md:text-sm">スキーレッスン</p>
+            <h1 className="text-3xl font-bold drop-shadow-lg md:text-5xl">{page.accountName || "プロ"}</h1>
+          </div>
+        </div>
+      )}
+      <section
+        className={`flex flex-col items-center gap-4 text-center ${hero ? (page.thumbnailUrl ? "pt-0" : "pt-6") : "md:flex-row md:items-start md:text-left md:gap-8"}`}
+      >
         {page.thumbnailUrl && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={page.thumbnailUrl} alt="" className="h-32 w-32 shrink-0 rounded-full object-cover md:h-40 md:w-40" />
+          <img
+            src={page.thumbnailUrl}
+            alt=""
+            className={`shrink-0 rounded-full object-cover md:h-40 md:w-40 ${hero ? "relative -mt-12 h-24 w-24 border-4 border-white bg-white md:-mt-20" : "h-32 w-32"}`}
+          />
         )}
-        <div className="flex flex-col gap-2">
-          <p className="text-xs font-bold tracking-wide text-[#1a3060]">スキーレッスン</p>
-          <h1 className="text-2xl md:text-3xl font-bold text-[#3d3d3d]">{page.accountName || "プロ"}</h1>
+        <div className={`flex flex-col gap-2 ${hero ? "items-center" : ""}`}>
+          {!hero && (
+            <>
+              <p className="text-xs font-bold tracking-wide text-[#1a3060]">スキーレッスン</p>
+              <h1 className="text-2xl md:text-3xl font-bold text-[#3d3d3d]">{page.accountName || "プロ"}</h1>
+            </>
+          )}
           {page.activityArea && <p className="text-sm text-gray-600">活動エリア：{page.activityArea}</p>}
           {page.career && <p className="whitespace-pre-wrap text-sm text-[#3d3d3d]">{page.career}</p>}
           {sns.length > 0 && (
-            <ul className="flex flex-wrap justify-center gap-3 pt-1 md:justify-start">
+            <ul className={`flex flex-wrap justify-center gap-3 pt-1 ${hero ? "" : "md:justify-start"}`}>
               {sns.map((s) => (
                 <li key={s.label}>
                   <a href={s.url!} target="_blank" rel="noopener noreferrer" className="text-sm underline text-[#1a3060]">
@@ -78,7 +107,7 @@ export default async function ProPublicPage({ params }: { params: Promise<{ id: 
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap justify-center gap-3 pt-2 md:justify-start">
+          <div className={`flex flex-wrap justify-center gap-3 pt-2 ${hero ? "" : "md:justify-start"}`}>
             <a href="#schedule" className={`${ctaCls} bg-[#1a3060] text-white hover:bg-[#14264d]`}>
               スケジュールを見る
             </a>
@@ -90,6 +119,7 @@ export default async function ProPublicPage({ params }: { params: Promise<{ id: 
           </div>
         </div>
       </section>
+      </div>
 
       {page.greeting && (
         <section className="flex flex-col gap-3">
@@ -99,35 +129,47 @@ export default async function ProPublicPage({ params }: { params: Promise<{ id: 
         </section>
       )}
 
-      {lessons.length > 0 && (
-        <section className="flex flex-col gap-4">
-          <h2 className={sectionTitle}>レッスンプログラム</h2>
-          <ul className="grid gap-4 md:grid-cols-2">
-            {lessons.map((l) => (
-              <LessonCard key={l.id} lesson={l} />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {products.length > 0 && (
-        <section className="flex flex-col gap-4">
-          <h2 className={sectionTitle}>商品</h2>
-          <ul className="grid gap-4 md:grid-cols-2">
-            {products.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section id="schedule" className="flex flex-col gap-4 scroll-mt-20">
-        <h2 className={sectionTitle}>スケジュール・申し込み</h2>
-        {/* ?event=…&date=… で、そのイベントの月を開いて詳細を出す（URL を読むので Suspense で包む） */}
-        <Suspense fallback={null}>
-          <ProPublicCalendar accountId={id} initialMonth={thisMonth()} initial={calendar} />
-        </Suspense>
-      </section>
+      {/* レッスン・カレンダー・販売アイテムは、プロが決めた順に出す */}
+      {page.sectionOrder.map((key) => {
+        switch (key) {
+          case "lessons":
+            return (
+              lessons.length > 0 && (
+                <section key="lessons" className="flex flex-col gap-4">
+                  <h2 className={sectionTitle}>レッスンプログラム</h2>
+                  <ul className="grid gap-4 md:grid-cols-2">
+                    {lessons.map((l) => (
+                      <LessonCard key={l.id} lesson={l} lineUrl={lineUrl} />
+                    ))}
+                  </ul>
+                </section>
+              )
+            );
+          case "calendar":
+            return (
+              <section key="calendar" id="schedule" className="flex flex-col gap-4 scroll-mt-20">
+                <h2 className={sectionTitle}>スケジュール・申し込み</h2>
+                {/* ?event=…&date=… で、そのイベントの月を開いて詳細を出す（URL を読むので Suspense で包む） */}
+                <Suspense fallback={null}>
+                  <ProPublicCalendar accountId={id} initialMonth={thisMonth()} initial={calendar} />
+                </Suspense>
+              </section>
+            );
+          case "products":
+            return (
+              products.length > 0 && (
+                <section key="products" id="shop" className="flex flex-col gap-4 scroll-mt-20">
+                  <h2 className={sectionTitle}>販売アイテム</h2>
+                  <ul className="grid gap-4 md:grid-cols-2">
+                    {products.map((p) => (
+                      <ProductCard key={p.id} product={p} />
+                    ))}
+                  </ul>
+                </section>
+              )
+            );
+        }
+      })}
 
       {page.faq.length > 0 && (
         <section className="flex flex-col gap-3">
@@ -164,8 +206,12 @@ function formatMd(ymd: string): string {
   return `${m}/${d}(${w})`;
 }
 
-function LessonCard({ lesson: l }: { lesson: ProLesson }) {
+function LessonCard({ lesson: l, lineUrl }: { lesson: ProLesson; lineUrl: string | null | undefined }) {
   const dates = l.nextDates ?? [];
+  // 受け付け方。公式 LINE の URL がなければ、スケジュールだけとして出す
+  const mode = lineUrl ? (l.acceptMode ?? "schedule") : "schedule";
+  const showSchedule = mode !== "line";
+  const showLine = mode !== "schedule";
   return (
     <li
       id={`lesson-${l.id}`}
@@ -179,7 +225,7 @@ function LessonCard({ lesson: l }: { lesson: ProLesson }) {
       <Media item={l} />
       {l.description && <p className="whitespace-pre-wrap text-sm text-[#3d3d3d]">{l.description}</p>}
       {(l.place || l.timeText) && (
-        <dl className="grid grid-cols-[3.5rem_1fr] gap-x-3 gap-y-1 text-sm">
+        <dl className="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1 text-sm">
           {l.place && (
             <>
               <dt className="text-gray-500">場所</dt>
@@ -188,7 +234,7 @@ function LessonCard({ lesson: l }: { lesson: ProLesson }) {
           )}
           {l.timeText && (
             <>
-              <dt className="text-gray-500">時間</dt>
+              <dt className="text-gray-500">所要時間</dt>
               <dd>{l.timeText}</dd>
             </>
           )}
@@ -200,27 +246,44 @@ function LessonCard({ lesson: l }: { lesson: ProLesson }) {
           <p className="whitespace-pre-wrap text-sm font-bold text-[#3d3d3d]">{l.priceText}</p>
         </div>
       )}
-      {dates.length > 0 ? (
-        <div className="mt-auto flex flex-col gap-2">
-          <p className="text-xs text-gray-500">次の日程（押すと詳細と申し込みへ）</p>
-          <ul className="flex flex-wrap gap-2">
-            {dates.map((d) => (
-              <li key={d.id}>
-                <a
-                  href={`?event=${d.id}&date=${d.startDate}#schedule`}
-                  className="inline-flex min-h-9 items-center rounded-full border border-[#1a3060] px-3 text-sm font-bold text-[#1a3060] hover:bg-[#f0f4fa]"
-                >
-                  {d.startDate === d.endDate ? formatMd(d.startDate) : `${formatMd(d.startDate)}〜${formatMd(d.endDate)}`}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <a href="#schedule" className="mt-auto text-sm font-bold underline text-[#1a3060]">
-          スケジュールを見る →
-        </a>
-      )}
+      <div className="mt-auto flex flex-col gap-3">
+        {showSchedule &&
+          (dates.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-gray-500">次の日程（押すと詳細と申し込みへ）</p>
+              <ul className="flex flex-wrap gap-2">
+                {dates.map((d) => (
+                  <li key={`${d.id}-${d.startDate}-${d.startTime ?? ""}`}>
+                    <a
+                      href={`?event=${d.id}&date=${d.startDate}${d.loop ? "&slot=1" : ""}#schedule`}
+                      className="inline-flex min-h-9 items-center rounded-full border border-[#1a3060] px-3 text-sm font-bold text-[#1a3060] hover:bg-[#f0f4fa]"
+                    >
+                      {d.startDate === d.endDate ? formatMd(d.startDate) : `${formatMd(d.startDate)}〜${formatMd(d.endDate)}`}
+                      {d.startTime ? ` ${timeRangeText(d.startTime)}` : ""}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <a href="#schedule" className="text-sm font-bold underline text-[#1a3060]">
+              スケジュールを見る →
+            </a>
+          ))}
+        {showLine && lineUrl && (
+          <div className="flex flex-col gap-1">
+            {mode === "line" && <p className="text-xs text-gray-500">日程はご相談のうえで決めます。</p>}
+            <a
+              href={lineUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#06C755] px-4 text-sm font-bold text-white hover:bg-[#05a648]"
+            >
+              LINE で問い合わせる
+            </a>
+          </div>
+        )}
+      </div>
     </li>
   );
 }

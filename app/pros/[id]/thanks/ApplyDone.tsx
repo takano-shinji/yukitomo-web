@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
-import { linkBtnPrimary } from "@/app/shop/ui";
+import { focusRing, linkBtnPrimary } from "@/app/shop/ui";
+import { normalizeOnlineUrl } from "@/lib/pro/shared";
 import { readApplyDone, type ApplyDoneSummary } from "../applyDone";
 
 /**
@@ -15,6 +16,8 @@ export default function ApplyDone({ accountId }: { accountId: string }) {
     readApplyDone,
     () => null,
   );
+  // 念のため、Meet・Zoom・Teams の URL のときだけリンクにする
+  const meeting = normalizeOnlineUrl(summary?.meetUrl);
 
   return (
     <>
@@ -42,6 +45,23 @@ export default function ApplyDone({ accountId }: { accountId: string }) {
               <dd>{summary.place}</dd>
             </>
           )}
+          {meeting && (
+            <>
+              <dt className="text-gray-500">参加用のリンク</dt>
+              <dd className="flex flex-col gap-1">
+                <a href={meeting.url} target="_blank" rel="noopener noreferrer" className={`break-all font-bold text-[#1a3060] underline ${focusRing}`}>
+                  {meeting.url}
+                </a>
+                <span className="text-xs text-gray-500">当日の時間になったら、このリンクから {meeting.service} に入ってください。このリンクはほかの人に教えないでください。</span>
+              </dd>
+            </>
+          )}
+          {!meeting && summary.meetLater && (
+            <>
+              <dt className="text-gray-500">参加用のリンク</dt>
+              <dd>お支払いの確認後に、主催者からメールでお送りします。</dd>
+            </>
+          )}
           {summary.payment && (
             <>
               <dt className="text-gray-500">支払い</dt>
@@ -58,7 +78,7 @@ export default function ApplyDone({ accountId }: { accountId: string }) {
       )}
 
       <ul className="flex flex-col gap-1 text-left text-xs text-gray-500">
-        <li>・入力した情報は主催者に直接送られ、雪ともは受け取っていません。</li>
+        <li>・入力した情報は、主催者と雪ともがこの申し込みの対応のためだけに使います。</li>
         <li>・キャンセルや変更は、主催者に直接ご連絡ください。</li>
       </ul>
 

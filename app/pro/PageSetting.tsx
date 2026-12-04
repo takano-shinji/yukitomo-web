@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { btnPrimary, focusRing } from "@/app/shop/ui";
-import { DEFAULT_SECTION_ORDER, isProduct, MAX_MENU_SNS, SNS_LIST, type ProFaq, type ProLesson, type ProSection, type SnsKey, type SnsUrls } from "@/lib/pro/shared";
+import { DEFAULT_SECTION_ORDER, isProduct, SNS_LIST, type ProFaq, type ProLesson, type ProSection, type SnsUrls } from "@/lib/pro/shared";
 import { PhotoField } from "./ImageField";
 import ReplyTemplateField from "./ReplyTemplateField";
 import SectionOrder from "./SectionOrder";
@@ -29,7 +29,6 @@ type Page = {
   /** SNS の URL（空なら出さない） */
   sns: SnsUrls;
   /** 公式 LINE のリッチメニューに出す SNS（2つまで） */
-  menuSns: SnsKey[];
 };
 const EMPTY_SNS = Object.fromEntries(SNS_LIST.map((x) => [x.key, ""])) as SnsUrls;
 const EMPTY: Page = {
@@ -44,7 +43,6 @@ const EMPTY: Page = {
   defaultReplyTemplate: "",
   sectionOrder: DEFAULT_SECTION_ORDER,
   sns: EMPTY_SNS,
-  menuSns: [],
 };
 
 /** 公開ページ（LP）に出すプロの情報。名前は運営が pro_account に入れる */
@@ -89,7 +87,8 @@ export default function PageSetting() {
     }
     setSaving(true);
     setMessage(null);
-    const { status, data } = await authedFetch("/api/pro/updPage", { method: "POST", body: JSON.stringify(page) });
+    // リッチメニューに出す SNS は「リッチメニュー」の画面で決めるので、ここからは送らない（サーバーは今のままにする）
+    const { status, data } = await authedFetch("/api/pro/updPage", { method: "POST", body: JSON.stringify(page, (k, v) => (k === "menuSns" ? undefined : v)) });
     setSaving(false);
     if (status === 200) {
       setPage({ ...EMPTY, ...(data as unknown as Page) });
@@ -144,11 +143,7 @@ export default function PageSetting() {
         <span className="text-xs text-gray-500">公開ページの「LINEで問い合わせ」ボタンの行き先になります。</span>
       </label>
 
-      <SnsFields
-        sns={page.sns}
-        menuSns={page.menuSns}
-        onChange={(sns, menuSns) => setPage((p) => ({ ...p, sns, menuSns }))}
-      />
+      <SnsFields sns={page.sns} onChange={(sns) => setPage((p) => ({ ...p, sns }))} />
 
       <fieldset className="flex flex-col gap-3 text-sm text-[#3d3d3d]">
         <legend className="mb-1">よくある質問（キャンセル規定など）</legend>
@@ -186,47 +181,25 @@ export default function PageSetting() {
   );
 }
 
-/** SNS の URL と、公式 LINE のリッチメニューに出す SNS（2つまで）を選ぶ */
-function SnsFields({ sns, menuSns, onChange }: { sns: SnsUrls; menuSns: SnsKey[]; onChange: (sns: SnsUrls, menuSns: SnsKey[]) => void }) {
+/** SNS の URL（公式 LINE のリッチメニューに出すかどうかは「リッチメニュー」の画面で決める） */
+function SnsFields({ sns, onChange }: { sns: SnsUrls; onChange: (sns: SnsUrls) => void }) {
   return (
     <fieldset className="flex flex-col gap-3 text-sm text-[#3d3d3d]">
       <legend className="mb-1">SNS（自分のアカウントの URL）</legend>
-      <p className="text-xs text-gray-500">
-        入れた SNS は公開ページに出ます。「LINE のメニューに出す」にチェックしたもの（{MAX_MENU_SNS}つまで）は、公式 LINE のリッチメニューの下の段になります。
-      </p>
-      {SNS_LIST.map((x) => {
-        const url = sns[x.key];
-        const checked = menuSns.includes(x.key);
-        const full = !checked && menuSns.length >= MAX_MENU_SNS;
-        return (
-          <div key={x.key} className="flex flex-col gap-1">
-            <label className="flex flex-col gap-1">
-              {x.label}
-              <input
-                className={inputCls}
-                value={url}
-                inputMode="url"
-                maxLength={300}
-                placeholder={x.placeholder}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  // URL を空にしたら、メニューからも外す
-                  onChange({ ...sns, [x.key]: v }, v.trim() ? menuSns : menuSns.filter((k) => k !== x.key));
-                }}
-              />
-            </label>
-            <label className={`inline-flex items-center gap-2 self-start text-xs ${!url.trim() || full ? "text-gray-400" : ""}`}>
-              <input
-                type="checkbox"
-                checked={checked}
-                disabled={!checked && (!url.trim() || full)}
-                onChange={(e) => onChange(sns, e.target.checked ? [...menuSns, x.key] : menuSns.filter((k) => k !== x.key))}
-              />
-              LINE のメニューに出す
-            </label>
-          </div>
-        );
-      })}
+      <p className="text-xs text-gray-500">入れた SNS は公開ページに出ます。公式 LINE のリッチメニューに出すかどうかは、「公式 LINE 連携 → リッチメニュー」で決められます。</p>
+      {SNS_LIST.map((x) => (
+        <label key={x.key} className="flex flex-col gap-1">
+          {x.label}
+          <input
+            className={inputCls}
+            value={sns[x.key]}
+            inputMode="url"
+            maxLength={300}
+            placeholder={x.placeholder}
+            onChange={(e) => onChange({ ...sns, [x.key]: e.target.value })}
+          />
+        </label>
+      ))}
     </fieldset>
   );
 }

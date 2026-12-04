@@ -181,3 +181,15 @@ CREATE TABLE IF NOT EXISTS pro_line_friend (
   updated_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (pro_id, line_user_id)
 );
+
+-- 2026-12-04 公式 LINE のリッチメニュー。雪とも公式（雪ともが API で設定）か、オリジナル（LINE の管理画面で作ったもの）か
+CREATE TABLE IF NOT EXISTS pro_line_rich_menu (
+  pro_id        integer PRIMARY KEY REFERENCES pro_account(id),
+  mode          text NOT NULL DEFAULT 'original' CHECK (mode IN ('yukitomo', 'original')),
+  hidden        jsonb NOT NULL DEFAULT '[]',         -- 出さない項目（例 ["shop","question"]）
+  rich_menu_id  text,                                -- 雪ともが LINE に作ったメニューの ID
+  applied_hash  text,                                -- 最後に反映した中身の印（同じなら作り直さない）
+  applied_at    timestamptz,                         -- 最後に LINE へ反映した日時
+  last_error    text,                                -- 反映できなかったときの理由（errorCode）
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);

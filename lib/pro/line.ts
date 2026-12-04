@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import { openSecret, sealSecret, secretBoxReady } from "./secretBox";
+import { removeRichMenuBeforeDisconnect } from "./lineRichMenu";
 
 /**
  * 公式 LINE 連携（段階1: つなぐ）。
@@ -91,6 +92,11 @@ export async function runLineAction(proId: number, action: LineAction, body: Bod
       if (taken.length > 0) return error("lineAlreadyLinked", 409);
       // つなぎ直しでも受け口の URL は変えない（LINE 側の設定をやり直さなくてよいように）
       const webhookKey = randomBytes(24).toString("hex");
+      // 別の公式 LINE につなぎ替えたら、前の公式 LINE に作ったメニューの記録は使えないので、オリジナルに戻しておく
+      const before = await sql`SELECT bot_user_id FROM pro_line_channel WHERE pro_id = ${proId}`;
+      if (before[0] && before[0].bot_user_id !== info.userId) {
+        await sql`UPDATE pro_line_rich_menu SET mode = 'original', rich_menu_id = NULL, applied_hash = NULL, updated_at = now() WHERE pro_id = ${proId}`;
+      }
       await sql`
         INSERT INTO pro_line_channel (pro_id, webhook_key, bot_user_id, bot_basic_id, bot_name, channel_secret, access_token)
         VALUES (${proId}, ${webhookKey}, ${info.userId}, ${info.basicId ?? null}, ${info.displayName ?? null}, ${sealSecret(secret)}, ${sealSecret(token)})
@@ -100,7 +106,8 @@ export async function runLineAction(proId: number, action: LineAction, body: Bod
       return ok(await lineStatus(proId));
     }
     case "disconnectLine":
-      // 鍵を消す。友だちの記録は残す（つなぎ直したときに使う）
+      // 雪ともが作ったリッチメニューを LINE から外してから、鍵を消す。友だちの記録は残す（つなぎ直したときに使う）
+      await removeRichMenuBeforeDisconnect(proId);
       await sql`DELETE FROM pro_line_channel WHERE pro_id = ${proId}`;
       return ok(await lineStatus(proId));
   }

@@ -2,22 +2,39 @@
 
 import { useEffect, useState } from "react";
 import { focusRing } from "@/app/shop/ui";
-import { areaTarget, QUESTION_TEXT, RICH_MENU_HEIGHT, RICH_MENU_WIDTH, richMenuAreas, type RichMenuArea } from "@/lib/pro/richMenu";
-import type { SnsKey } from "@/lib/pro/shared";
+import { areaTarget, QUESTION_TEXT, RICH_MENU_HEIGHT, RICH_MENU_ITEMS, RICH_MENU_WIDTH, richMenuAreas, type RichMenuArea, type RichMenuItemKey } from "@/lib/pro/richMenu";
+import { MAX_MENU_SNS, type SnsKey } from "@/lib/pro/shared";
 import { authedFetch } from "./session";
 import { errorMessage } from "./types";
 
-type Model = { accountId: string; accountName: string; hasShop: boolean; menuSns: { key: SnsKey; url: string }[] };
+type Mode = "yukitomo" | "original";
+type Model = {
+  accountId: string;
+  accountName: string;
+  hasShop: boolean;
+  menuSns: { key: SnsKey; url: string }[];
+  snsOptions: { key: SnsKey; label: string }[];
+  mode: Mode;
+  hidden: RichMenuItemKey[];
+  connected: boolean;
+  appliedAt: string | null;
+  lastError: string | null;
+};
+type Change = { mode?: Mode; hidden?: RichMenuItemKey[]; menuSns?: SnsKey[] };
 
 /**
- * 公式 LINE のリッチメニュー（段階1: 画像と行き先を渡し、プロが Lステップなどで貼る）。
- * 画像の区切りと下の表の位置は、同じ計算（lib/pro/richMenu.ts）から出している。
+ * 公式 LINE のリッチメニュー。
+ * - 雪とも公式 LINE リッチメニュー: 雪ともの内容から作り、公式 LINE に自動で設定する（lib/pro/lineRichMenu.ts）
+ * - オリジナルリッチメニュー: LINE の管理画面で作ったものを使う（雪ともは設定しない）
+ * 画像の区切り・下の表の位置・LINE に送る押せる場所は、同じ計算（lib/pro/richMenu.ts）から出している。
  */
 export default function RichMenuSetting() {
   const [model, setModel] = useState<Model | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   /** 画像を読み直すための印 */
-  const [stamp] = useState(() => Date.now());
+  const [stamp, setStamp] = useState(() => Date.now());
   const [imageFailed, setImageFailed] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -34,6 +51,7 @@ export default function RichMenuSetting() {
   const publicPageUrl = `${window.location.origin}/pros/${model.accountId}`;
   const areas = richMenuAreas(model);
   const imageUrl = `/api/pro-rich-menu?v=${stamp}`;
+  const official = model.mode === "yukitomo";
 
   async function copy(key: string, text: string) {
     try {
@@ -45,75 +63,232 @@ export default function RichMenuSetting() {
     }
   }
 
+  async function send(action: "updRichMenu" | "applyRichMenu", change: Change, okText: string) {
+    setBusy(true);
+    setMessage(null);
+    const { status, data } = await authedFetch(`/api/pro/${action}`, { method: "POST", body: JSON.stringify(change) });
+    setBusy(false);
+    if (status !== 200) {
+      setMessage({ ok: false, text: errorMessage(data) });
+      return;
+    }
+    const next = data as unknown as Model & { sync?: { ok: boolean; errorCode?: string } };
+    setModel(next);
+    setStamp((s) => s + 1);
+    setImageFailed(false);
+    const sync = next.sync;
+    if (sync && !sync.ok && next.connected) setMessage({ ok: false, text: `保存しましたが、LINE には反映できませんでした。${errorMessage({ errorCode: sync.errorCode })}` });
+    else setMessage({ ok: true, text: okText });
+  }
+
+  function chooseMode(mode: Mode) {
+    if (!model || mode === model.mode) return;
+    if (
+      mode === "yukitomo" &&
+      !window.confirm("公式 LINE のメニューを、雪とも公式 LINE リッチメニューに切り替えます。お客さんのトーク画面のメニューがすぐに変わります。よろしいですか？（オリジナルのメニューは消えません。いつでも戻せます）")
+    )
+      return;
+    void send("updRichMenu", { mode }, mode === "yukitomo" ? "雪とも公式 LINE リッチメニューに切り替えました。" : "オリジナルリッチメニューに戻しました。");
+  }
+
+  function toggleItem(key: RichMenuItemKey, on: boolean) {
+    if (!model) return;
+    const hidden = on ? model.hidden.filter((k) => k !== key) : [...model.hidden, key];
+    void send("updRichMenu", { hidden }, official ? "LINE のメニューに反映しました。" : "保存しました。");
+  }
+
+  function toggleSns(key: SnsKey, on: boolean) {
+    if (!model) return;
+    const current = model.menuSns.map((s) => s.key);
+    const menuSns = on ? [...current, key] : current.filter((k) => k !== key);
+    void send("updRichMenu", { menuSns }, official ? "LINE のメニューに反映しました。" : "保存しました。");
+  }
+
+  const snsOn = new Set(model.menuSns.map((s) => s.key));
+
   return (
     <div className="flex flex-col gap-6 text-sm text-[#3d3d3d]">
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-bold">公式 LINE のリッチメニュー</h2>
-        <p>
-          公式 LINE のトーク画面の下に出すメニューの画像と、ボタンごとの行き先です。Lステップなどのリッチメニューの設定で、画像を上げて、下の表の位置と行き先をそのまま入れてください。
-        </p>
-        <ul className="list-disc pl-5 text-xs text-gray-600">
-          <li>{model.hasShop ? "販売アイテムを公開しているので、上の段は「スケジュール｜ショップ」の2つに分かれます。" : "販売アイテムを公開すると、上の段が「スケジュール｜ショップ」の2つに分かれます。"}</li>
-          <li>
-            {model.menuSns.length > 0
-              ? "下の段の SNS は「ページ情報」で選んだものです。"
-              : "「ページ情報」で SNS の URL を入れて「LINE のメニューに出す」を選ぶと、下の段に SNS が出ます。"}
-          </li>
-          <li>ページ情報や販売アイテムを変えたら、画像を作り直して貼り直してください。</li>
-        </ul>
+        <p>公式 LINE のトーク画面の下に出すメニューです。雪ともに入れている内容から作ります。</p>
       </section>
 
+      {/* 使うメニュー */}
+      <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
+        <h3 className="font-bold">使うメニュー</h3>
+        {!model.connected && (
+          <p className="rounded bg-amber-50 p-2 text-xs">
+            雪とも公式 LINE リッチメニューを使うには、先に「LINE とつなぐ」で公式 LINE とつないでください。つながなくても、下の画像と位置を使って自分で貼ることはできます。
+          </p>
+        )}
+        <fieldset className="flex flex-col gap-2" disabled={busy || !model.connected}>
+          <legend className="sr-only">使うメニュー</legend>
+          <label className="flex cursor-pointer items-start gap-2">
+            <input type="radio" name="richMenuMode" className="mt-1" checked={official} onChange={() => chooseMode("yukitomo")} />
+            <span>
+              <span className="font-bold">雪とも公式 LINE リッチメニュー</span>
+              <span className="block text-xs text-gray-600">雪ともの内容で作り、公式 LINE に自動で設定します。ページ情報や販売アイテムを変えると、メニューも作り直します。</span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2">
+            <input type="radio" name="richMenuMode" className="mt-1" checked={!official} onChange={() => chooseMode("original")} />
+            <span>
+              <span className="font-bold">オリジナルリッチメニュー</span>
+              <span className="block text-xs text-gray-600">LINE Official Account Manager で作ったメニューを使います（雪ともは設定しません）。</span>
+            </span>
+          </label>
+        </fieldset>
+        {model.connected && official && (
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="text-gray-600">最後に反映: {model.appliedAt ?? "まだ"}</span>
+            <button
+              type="button"
+              disabled={busy}
+              className={`rounded-full border border-[#1a3060] px-3 py-1 text-[#1a3060] disabled:opacity-50 ${focusRing}`}
+              onClick={() => void send("applyRichMenu", {}, "LINE のメニューに反映しました。")}
+            >
+              今すぐ反映
+            </button>
+          </div>
+        )}
+        {model.connected && official && model.lastError && !message && (
+          <p className="text-xs text-red-700">前回は LINE に反映できませんでした。{errorMessage({ errorCode: model.lastError })}</p>
+        )}
+        {busy && <p className="text-xs text-gray-600">LINE に反映しています…</p>}
+        {message && (
+          <p role="status" className={`text-xs ${message.ok ? "text-green-700" : "text-red-700"}`}>
+            {message.text}
+          </p>
+        )}
+        <p className="text-xs text-gray-500">
+          雪とも公式にしても、オリジナルのメニューは消えずに後ろに隠れるだけです。「オリジナル」に戻すと、LINE が自動でオリジナルのメニューに戻します。
+          以前ほかのツールで「人ごとのメニュー」を設定していた人には、そちらが優先して出ます。
+        </p>
+      </section>
+
+      {/* 表示する項目 */}
+      <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
+        <h3 className="font-bold">表示する項目</h3>
+        <p className="text-xs text-gray-600">オフにした項目はメニューから外し、残った項目で詰めて並べます。</p>
+        <ul className="flex flex-col divide-y divide-gray-100">
+          {RICH_MENU_ITEMS.map((it) => {
+            const noShop = it.key === "shop" && !model.hasShop;
+            return (
+              <SwitchRow
+                key={it.key}
+                label={it.label}
+                note={noShop ? "販売アイテムを公開すると出せます" : undefined}
+                on={!model.hidden.includes(it.key) && !noShop}
+                disabled={busy || noShop}
+                onChange={(on) => toggleItem(it.key, on)}
+              />
+            );
+          })}
+          {model.snsOptions.map((s) => {
+            const full = !snsOn.has(s.key) && snsOn.size >= MAX_MENU_SNS;
+            return (
+              <SwitchRow
+                key={s.key}
+                label={s.label}
+                note={full ? `SNS は ${MAX_MENU_SNS} つまでです` : undefined}
+                on={snsOn.has(s.key)}
+                disabled={busy || full}
+                onChange={(on) => toggleSns(s.key, on)}
+              />
+            );
+          })}
+        </ul>
+        {model.snsOptions.length === 0 && <p className="text-xs text-gray-600">「ページ情報」で SNS の URL を入れると、ここで SNS も選べます（{MAX_MENU_SNS} つまで）。</p>}
+      </section>
+
+      {/* 見本 */}
       <section className="flex flex-col gap-3">
-        <div className="relative w-full overflow-hidden rounded-lg border border-gray-200" style={{ aspectRatio: `${RICH_MENU_WIDTH} / ${RICH_MENU_HEIGHT}` }}>
-          {imageFailed ? (
-            <p className="p-4 text-sm text-red-700">画像を作れませんでした。少し待ってから、ページを読み込み直してください。</p>
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={imageUrl} alt="リッチメニューの画像の見本" className="h-full w-full" onError={() => setImageFailed(true)} />
-          )}
-        </div>
-        {!imageFailed && (
-          <a
-            href={imageUrl}
-            download={`richmenu-${model.accountId}.png`}
-            className={`self-start rounded-lg bg-[#1a3060] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#13244a] ${focusRing}`}
-          >
-            画像をダウンロード（{RICH_MENU_WIDTH}×{RICH_MENU_HEIGHT}）
-          </a>
+        <h3 className="font-bold">メニューの見本</h3>
+        {areas.length === 0 ? (
+          <p className="rounded bg-gray-50 p-4 text-sm text-gray-600">表示する項目がありません。{official && "雪とも公式のときは、LINE にメニューを出しません。"}</p>
+        ) : (
+          <>
+            <div className="relative w-full overflow-hidden rounded-lg border border-gray-200" style={{ aspectRatio: `${RICH_MENU_WIDTH} / ${RICH_MENU_HEIGHT}` }}>
+              {imageFailed ? (
+                <p className="p-4 text-sm text-red-700">画像を作れませんでした。少し待ってから、ページを読み込み直してください。</p>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={imageUrl} alt="リッチメニューの画像の見本" className="h-full w-full" onError={() => setImageFailed(true)} />
+              )}
+            </div>
+            {!official && !imageFailed && (
+              <a
+                href={imageUrl}
+                download={`richmenu-${model.accountId}.png`}
+                className={`self-start rounded-lg bg-[#1a3060] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#13244a] ${focusRing}`}
+              >
+                画像をダウンロード（{RICH_MENU_WIDTH}×{RICH_MENU_HEIGHT}）
+              </a>
+            )}
+          </>
         )}
       </section>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="font-bold">ボタンの位置と行き先</h3>
-        <p className="text-xs text-gray-600">位置は画像の左上を 0 とした px です（x・y が左上の角、幅・高さが大きさ）。</p>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-gray-200 text-xs text-gray-500">
-                <th className="py-2 pr-3">ボタン</th>
-                <th className="py-2 pr-3">x</th>
-                <th className="py-2 pr-3">y</th>
-                <th className="py-2 pr-3">幅</th>
-                <th className="py-2 pr-3">高さ</th>
-                <th className="py-2 pr-3">押したとき</th>
-              </tr>
-            </thead>
-            <tbody>
-              {areas.map((a) => (
-                <AreaRow key={a.key} a={a} target={areaTarget(a, publicPageUrl)} copied={copied === a.key} onCopy={(t) => copy(a.key, t)} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {/* オリジナルで、雪ともの画像を自分で貼るとき */}
+      {!official && areas.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h3 className="font-bold">自分で貼るときのボタンの位置と行き先</h3>
+          <p className="text-xs text-gray-600">
+            オリジナルリッチメニューで雪ともの画像を使うときは、画像を上げて、下の表の位置と行き先をそのまま入れてください。位置は画像の左上を 0 とした px です（x・y が左上の角、幅・高さが大きさ）。
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-gray-200 text-xs text-gray-500">
+                  <th className="py-2 pr-3">ボタン</th>
+                  <th className="py-2 pr-3">x</th>
+                  <th className="py-2 pr-3">y</th>
+                  <th className="py-2 pr-3">幅</th>
+                  <th className="py-2 pr-3">高さ</th>
+                  <th className="py-2 pr-3">押したとき</th>
+                </tr>
+              </thead>
+              <tbody>
+                {areas.map((a) => (
+                  <AreaRow key={a.key} a={a} target={areaTarget(a, publicPageUrl)} copied={copied === a.key} onCopy={(t) => copy(a.key, t)} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
-      <section className="flex flex-col gap-1 rounded-lg bg-[#f0f4fa] p-4 text-xs">
-        <p className="font-bold">「ご質問・ご相談」の設定</p>
-        <p>
-          このボタンは、押すとトークに「{QUESTION_TEXT}」と送られる設定（テキストを送る）にしてください。LINE 側の自動応答で、キーワード「{QUESTION_TEXT}」に案内の文を返すようにしておくと、お客さんが迷わず相談できます。
-        </p>
-      </section>
+      {!model.hidden.includes("question") && (
+        <section className="flex flex-col gap-1 rounded-lg bg-[#f0f4fa] p-4 text-xs">
+          <p className="font-bold">「ご質問・ご相談」について</p>
+          <p>
+            このボタンを押すと、トークに「{QUESTION_TEXT}」と送られます。LINE 側の自動応答で、キーワード「{QUESTION_TEXT}」に案内の文を返すようにしておくと、お客さんが迷わず相談できます。
+          </p>
+        </section>
+      )}
     </div>
+  );
+}
+
+function SwitchRow({ label, note, on, disabled, onChange }: { label: string; note?: string; on: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <li className="flex items-center justify-between gap-3 py-2">
+      <span>
+        {label}
+        {note && <span className="ml-2 text-xs text-gray-500">{note}</span>}
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => onChange(!on)}
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-40 ${on ? "bg-[#06C755]" : "bg-gray-300"} ${focusRing}`}
+      >
+        <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-[1.375rem]" : "left-0.5"}`} />
+      </button>
+    </li>
   );
 }
 

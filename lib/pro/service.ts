@@ -2,9 +2,11 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { cache } from "react";
 import { db } from "./db";
-import { asMenuSns, normalizeSnsUrl, SNS_LIST, type SnsKey, type SnsUrls, asAcceptMode, type AcceptMode, asSectionOrder, customFields, AUTO_MEET_READY, normalizeOnlineUrl, onlineServiceOf, type MeetMode, type PlaceType, isProduct, LESSON_COLORS, MAX_LESSON_IMAGES, PRODUCT_TYPE, type ApplyField, type ProCalendar, type ProCalendarSchedule, type ProFaq, type ProLesson, type ProPublicPage } from "./shared";
+import { asMenuSns, MAX_MENU_SNS, normalizeSnsUrl, SNS_LIST, type SnsKey, type SnsUrls, asAcceptMode, type AcceptMode, asSectionOrder, customFields, AUTO_MEET_READY, normalizeOnlineUrl, onlineServiceOf, type MeetMode, type PlaceType, isProduct, LESSON_COLORS, MAX_LESSON_IMAGES, PRODUCT_TYPE, type ApplyField, type ProCalendar, type ProCalendarSchedule, type ProFaq, type ProLesson, type ProPublicPage } from "./shared";
 import { APPLICATION_ACTIONS, runApplicationAction, type ApplicationAction } from "./application";
 import { LINE_ACTIONS, runLineAction, type LineAction } from "./line";
+import { asRichMenuMode, richMenuSettings, saveRichMenuSettings, syncRichMenu, type RichMenuInput } from "./lineRichMenu";
+import { isHiddenItemList } from "./richMenu";
 import { isOwnImageUrl } from "./blob";
 import { NO_END_DATE, parseLoopRule, type LoopRule } from "./loopRule";
 import { loopAvailability, loopSlotDetails, type LoopEventInput } from "./loopSlots";
@@ -545,10 +547,11 @@ async function pageModel(proId: number) {
  * （ショップの段は、公開していて支払いの URL がある販売アイテムが1つ以上あるとき）
  */
 export async function richMenuModel(proId: number) {
-  const [page, lessons, rows] = await Promise.all([
+  const [page, lessons, rows, settings] = await Promise.all([
     pageModel(proId),
     lessonList(proId),
     db()`SELECT display_name FROM pro_account WHERE id = ${proId}`,
+    richMenuSettings(proId),
   ]);
   const hasShop = lessons.some((l) => isProduct(l) && l.isPublic && typeof l.paymentUrl === "string" && /^https:\/\//.test(l.paymentUrl));
   return {
@@ -556,8 +559,19 @@ export async function richMenuModel(proId: number) {
     accountName: String(rows[0]?.display_name ?? ""),
     hasShop,
     menuSns: page.menuSns.map((key) => ({ key, url: page.sns[key] })),
-  };
+    /** URL が入っている SNS（メニューに出す候補） */
+    snsOptions: SNS_LIST.filter((x) => page.sns[x.key] !== "").map((x) => ({ key: x.key, label: x.label })),
+    ...settings,
+  } satisfies RichMenuInput & Record<string, unknown>;
 }
+
+/** 今の設定で公式 LINE のリッチメニューを反映する（つないでいなければ何もしない） */
+export async function syncProRichMenu(proId: number, origin: string, force = false) {
+  return syncRichMenu(proId, await richMenuModel(proId), origin, force);
+}
+
+/** 保存したあとに、リッチメニューの反映が要るかもしれない操作（ページ情報・販売アイテム） */
+export const RICH_MENU_SOURCE_ACTIONS: readonly string[] = ["updPage", "regLesson", "updLesson", "delLesson", "pubLesson"];
 
 // ---------------------------------------------------------------------------
 // 管理画面の操作（/api/pro/<action>）
@@ -577,6 +591,8 @@ export const PRO_ACTIONS = {
   getPage: "GET",
   updPage: "POST",
   getRichMenu: "GET",
+  updRichMenu: "POST",
+  applyRichMenu: "POST",
   getLessonList: "GET",
   regLesson: "POST",
   updLesson: "POST",
@@ -595,7 +611,8 @@ export const PRO_ACTIONS = {
 } as const;
 export type ProAction = keyof typeof PRO_ACTIONS;
 
-export async function runProAction(proId: number, action: ProAction, query: URLSearchParams, body: Body | null): Promise<Result> {
+/** origin: 今開いているサイト（https://…）。公式 LINE のリッチメニューの行き先に使う */
+export async function runProAction(proId: number, action: ProAction, query: URLSearchParams, body: Body | null, origin = ""): Promise<Result> {
   if (Object.hasOwn(APPLICATION_ACTIONS, action)) {
     return runApplicationAction(proId, action as ApplicationAction, query, body);
   }
@@ -822,6 +839,28 @@ export async function runProAction(proId: number, action: ProAction, query: URLS
       return ok(await pageModel(proId));
     case "getRichMenu":
       return ok(await richMenuModel(proId));
+    case "updRichMenu": {
+      // 使うメニュー（雪とも公式／オリジナル）・出さない項目・メニューに出す SNS。送られてきたものだけ変える
+      const b = body ?? {};
+      if (b.mode !== undefined && b.mode !== "yukitomo" && b.mode !== "original") return inputError("mode");
+      if (b.hidden !== undefined && !isHiddenItemList(b.hidden)) return inputError("hidden");
+      if (b.menuSns !== undefined) {
+        const page = await pageModel(proId);
+        const v = b.menuSns;
+        if (!Array.isArray(v) || asMenuSns(v).length !== v.length || v.some((k) => page.sns[k as SnsKey] === "")) return inputError("menuSns");
+        await sql`UPDATE pro_account SET menu_sns = ${JSON.stringify(v)}::jsonb, updated_at = now() WHERE id = ${proId}`;
+      }
+      await saveRichMenuSettings(proId, {
+        mode: b.mode === undefined ? undefined : asRichMenuMode(b.mode),
+        hidden: b.hidden === undefined ? undefined : (b.hidden as Parameters<typeof saveRichMenuSettings>[1]["hidden"]),
+      });
+      const sync = await syncProRichMenu(proId, origin);
+      return ok({ ...(await richMenuModel(proId)), sync });
+    }
+    case "applyRichMenu": {
+      const sync = await syncProRichMenu(proId, origin, true);
+      return ok({ ...(await richMenuModel(proId)), sync });
+    }
     case "updPage": {
       const b = body;
       if (!b || typeof b !== "object") return inputError("body");
@@ -880,6 +919,13 @@ export async function runProAction(proId: number, action: ProAction, query: URLS
         menuSns = v as SnsKey[];
       }
       menuSns = menuSns.filter((k) => sns[k] !== "");
+      // 新しく URL を入れた SNS は、メニューに出している SNS が2つ未満なら自動で出す（出す・出さないはリッチメニューの画面で変えられる）
+      if (b.menuSns === undefined) {
+        for (const x of SNS_LIST) {
+          if (menuSns.length >= MAX_MENU_SNS) break;
+          if (current.sns[x.key] === "" && sns[x.key] !== "" && !menuSns.includes(x.key)) menuSns.push(x.key);
+        }
+      }
       const nul = (v: string) => (v === "" ? null : v);
       // 並び順: 送られてこなければそのまま。送られてきたら3つがそろっているものだけ
       let sectionOrder: string | null = null;

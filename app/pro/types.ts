@@ -143,6 +143,8 @@ export const FIELD_LABELS: Record<string, string> = {
   "sns.tiktok": "TikTok の URL",
   "sns.note": "note の URL",
   menuSns: "リッチメニューに出す SNS",
+  mode: "使うメニュー",
+  hidden: "表示する項目",
   channelSecret: "チャネルシークレット",
   accessToken: "チャネルアクセストークン",
   paid: "入金の確認",
@@ -183,6 +185,9 @@ export function errorMessage(data: Record<string, unknown>): string {
   if (code === "tokenKeyMissing") return "いまは LINE とつなげません（雪ともの設定がまだです）。運営までご連絡ください。";
   if (code === "lineTokenInvalid") return "チャネルアクセストークンが正しくないようです。LINE Developers で発行し直したものを貼ってください。";
   if (code === "lineUnavailable") return "LINE に確認できませんでした。少し待ってからもう一度お試しください。";
+  if (code === "lineNotConnected") return "公式 LINE とつながっていません。「LINE とつなぐ」でつないでください。";
+  if (code === "richMenuHttpsOnly") return "この画面（https ではないサイト）からは LINE に反映できません。公開しているサイトの管理画面から反映してください。";
+  if (code === "fontUnavailable") return "メニューの画像を作れませんでした。少し待ってから「今すぐ反映」を押してください。";
   if (code === "lineAlreadyLinked") return "この公式 LINE は、ほかのアカウントでつながっています。運営までご連絡ください。";
   if (code === "notProAccount") return "プロアカウントではありません。";
   if (code === "invalidAuth") return "ログインし直してください。";

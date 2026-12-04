@@ -1,5 +1,6 @@
+import { after } from "next/server";
 import { auth } from "@/auth";
-import { findProByEmail, PRO_ACTIONS, runProAction, type ProAction } from "@/lib/pro/service";
+import { findProByEmail, PRO_ACTIONS, RICH_MENU_SOURCE_ACTIONS, runProAction, syncProRichMenu, type ProAction } from "@/lib/pro/service";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,13 @@ async function handle(request: Request, params: Promise<{ action: string }>, met
       }
     }
   }
-  const { status, data } = await runProAction(pro.id, action as ProAction, new URL(request.url).searchParams, body);
+  const url = new URL(request.url);
+  const { status, data } = await runProAction(pro.id, action as ProAction, url.searchParams, body, url.origin);
+  // ページ情報・販売アイテムを保存したら、公式 LINE のリッチメニューにも反映する（返事は待たせない。失敗はリッチメニューの画面に出す）
+  if (status === 200 && RICH_MENU_SOURCE_ACTIONS.includes(action)) {
+    const proId = pro.id;
+    after(() => syncProRichMenu(proId, url.origin).catch(() => undefined));
+  }
   return Response.json(data, { status, headers: noStore });
 }
 

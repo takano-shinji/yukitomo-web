@@ -6,6 +6,7 @@ import { areaTarget, MAX_QUESTION_KEYWORD, RICH_MENU_HEIGHT, RICH_MENU_ITEMS, RI
 import { MAX_MENU_SNS, type SnsKey } from "@/lib/pro/shared";
 import { authedFetch } from "./session";
 import { errorMessage } from "./types";
+import LineNotConnected from "./LineNotConnected";
 
 type Mode = "yukitomo" | "original";
 type Model = {
@@ -29,8 +30,9 @@ type Change = { mode?: Mode; hidden?: RichMenuItemKey[]; menuSns?: SnsKey[]; que
  * - 雪とも公式 LINE リッチメニュー: 雪ともの内容から作り、公式 LINE に自動で設定する（lib/pro/lineRichMenu.ts）
  * - オリジナルリッチメニュー: LINE の管理画面で作ったものを使う（雪ともは設定しない）
  * 画像の区切り・下の表の位置・LINE に送る押せる場所は、同じ計算（lib/pro/richMenu.ts）から出している。
+ * 公式 LINE とつないでいないときは見るだけ（設定はグレー）。画像のダウンロードと位置の表は、自分で貼る人のために使えるまま。
  */
-export default function RichMenuSetting() {
+export default function RichMenuSetting({ onGoConnect }: { onGoConnect?: () => void }) {
   const [model, setModel] = useState<Model | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -54,6 +56,8 @@ export default function RichMenuSetting() {
   const areas = richMenuAreas(model);
   const imageUrl = `/api/pro-rich-menu?v=${stamp}`;
   const official = model.mode === "yukitomo";
+  const locked = !model.connected;
+  const lockedCls = locked ? "opacity-50" : "";
 
   async function copy(key: string, text: string) {
     try {
@@ -113,17 +117,13 @@ export default function RichMenuSetting() {
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-bold">公式 LINE のリッチメニュー</h2>
         <p>公式 LINE のトーク画面の下に出すメニューです。雪ともに入れている内容から作ります。</p>
+        {locked && <LineNotConnected onGoConnect={onGoConnect} note="下の画像のダウンロードと、ボタンの位置の表は、つながなくても使えます。" />}
       </section>
 
       {/* 使うメニュー */}
-      <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
+      <section className={`flex flex-col gap-3 rounded-lg border border-gray-200 p-4 ${lockedCls}`}>
         <h3 className="font-bold">使うメニュー</h3>
-        {!model.connected && (
-          <p className="rounded bg-amber-50 p-2 text-xs">
-            雪とも公式 LINE リッチメニューを使うには、先に「LINE とつなぐ」で公式 LINE とつないでください。つながなくても、下の画像と位置を使って自分で貼ることはできます。
-          </p>
-        )}
-        <fieldset className="flex flex-col gap-2" disabled={busy || !model.connected}>
+        <fieldset className="flex flex-col gap-2" disabled={busy || locked}>
           <legend className="sr-only">使うメニュー</legend>
           <label className="flex cursor-pointer items-start gap-2">
             <input type="radio" name="richMenuMode" className="mt-1" checked={official} onChange={() => chooseMode("yukitomo")} />
@@ -169,7 +169,7 @@ export default function RichMenuSetting() {
       </section>
 
       {/* 表示する項目 */}
-      <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
+      <fieldset disabled={locked} className={`flex flex-col gap-3 rounded-lg border border-gray-200 p-4 ${lockedCls}`}>
         <h3 className="font-bold">表示する項目</h3>
         <p className="text-xs text-gray-600">オフにした項目はメニューから外し、残った項目で詰めて並べます。</p>
         <ul className="flex flex-col divide-y divide-gray-100">
@@ -181,7 +181,7 @@ export default function RichMenuSetting() {
                 label={it.label}
                 note={noShop ? "販売アイテムを公開すると出せます" : undefined}
                 on={!model.hidden.includes(it.key) && !noShop}
-                disabled={busy || noShop}
+                disabled={busy || locked || noShop}
                 onChange={(on) => toggleItem(it.key, on)}
               />
             );
@@ -194,14 +194,14 @@ export default function RichMenuSetting() {
                 label={s.label}
                 note={full ? `SNS は ${MAX_MENU_SNS} つまでです` : undefined}
                 on={snsOn.has(s.key)}
-                disabled={busy || full}
+                disabled={busy || locked || full}
                 onChange={(on) => toggleSns(s.key, on)}
               />
             );
           })}
         </ul>
         {model.snsOptions.length === 0 && <p className="text-xs text-gray-600">「ページ情報」で SNS の URL を入れると、ここで SNS も選べます（{MAX_MENU_SNS} つまで）。</p>}
-      </section>
+      </fieldset>
 
       {/* 見本 */}
       <section className="flex flex-col gap-3">
@@ -267,6 +267,7 @@ export default function RichMenuSetting() {
           keyword={model.questionKeyword}
           hasReply={model.questionHasReply}
           busy={busy}
+          locked={locked}
           onSave={(questionKeyword) => void send("updRichMenu", { questionKeyword }, official ? "保存して、LINE のメニューに反映しました。" : "保存しました。")}
         />
       )}
@@ -280,18 +281,20 @@ function QuestionSetting({
   keyword: saved,
   hasReply,
   busy,
+  locked,
   onSave,
 }: {
   official: boolean;
   keyword: string;
   hasReply: boolean;
   busy: boolean;
+  locked: boolean;
   onSave: (keyword: string) => void;
 }) {
   const [keyword, setKeyword] = useState(saved);
   const kw = keyword.trim() || saved;
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
+    <fieldset disabled={locked} className={`flex flex-col gap-3 rounded-lg border border-gray-200 p-4 ${locked ? "opacity-50" : ""}`}>
       <h3 className="font-bold">「ご質問・ご相談」のボタン</h3>
       <p className="text-xs text-gray-600">
         {official
@@ -321,7 +324,7 @@ function QuestionSetting({
       >
         保存
       </button>
-    </section>
+    </fieldset>
   );
 }
 

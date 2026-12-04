@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { focusRing } from "@/app/shop/ui";
 import { authedFetch } from "./session";
 import { errorMessage } from "./types";
+import LineNotConnected from "./LineNotConnected";
 
 type Match = "prefix" | "contains";
 type KeywordReply = { id: number; keyword: string; match: Match; replyText: string; enabled: boolean };
@@ -25,7 +26,7 @@ const btnSub = `rounded-lg border border-[#1a3060] px-4 py-2 text-sm font-bold t
  * - キーワード自動メッセージ（返信の仕組みで送るので、送信数に数えない）
  * 初回のあいさつは雪ともでは送らず、LINE 側の「あいさつメッセージ」を使ってもらう（2通にならないように）。
  */
-export default function AutoMessageSetting() {
+export default function AutoMessageSetting({ onGoConnect }: { onGoConnect?: () => void }) {
   const [model, setModel] = useState<Model | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -62,9 +63,7 @@ export default function AutoMessageSetting() {
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-bold">自動メッセージ</h2>
         <p>公式 LINE で、お客さんに自動で返すメッセージです。返信の仕組みで送るので、LINE の送信数には数えません（無料）。</p>
-        {!model.connected && (
-          <p className="rounded bg-amber-50 p-2 text-xs">自動メッセージは、「LINE とつなぐ」で公式 LINE とつないでいる間だけ送られます。設定は先にしておけます。</p>
-        )}
+        {!model.connected && <LineNotConnected onGoConnect={onGoConnect} />}
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed">
           <p className="font-bold">2通にならないように</p>
           <p>
@@ -94,7 +93,8 @@ export default function AutoMessageSetting() {
         <p className="text-xs text-gray-500">開いたら公式 LINE のアカウントを選び、「あいさつメッセージ」の設定を開いてください。</p>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
+      {/* つないでいないときは見るだけ */}
+      <fieldset disabled={!model.connected} className={`flex flex-col gap-3 rounded-lg border border-gray-200 p-4 ${model.connected ? "" : "opacity-50"}`}>
         <h3 className="font-bold">キーワード自動メッセージ</h3>
         <p className="text-xs text-gray-600">
           お客さんから届いたメッセージがキーワードに合ったら、決めた文を返します。上から順に見て、最初に合ったもの1つだけを返します。
@@ -170,7 +170,7 @@ export default function AutoMessageSetting() {
           </button>
         )}
         {model.keywordReplies.length >= MAX_KEYWORD_REPLIES && <p className="text-xs text-gray-500">{MAX_KEYWORD_REPLIES}件まで登録できます。</p>}
-      </section>
+      </fieldset>
     </div>
   );
 }

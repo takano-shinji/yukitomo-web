@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { focusRing } from "@/app/shop/ui";
 import ApplicantManager, { type ApplicantTarget } from "./ApplicantManager";
 import LessonMenu from "./LessonMenu";
@@ -9,6 +9,7 @@ import ProDashboard from "./ProDashboard";
 import LineConnect from "./LineConnect";
 import RichMenuSetting from "./RichMenuSetting";
 import AutoMessageSetting from "./AutoMessageSetting";
+import { authedFetch } from "./session";
 
 // 作業する順に並べる。
 // 2026-12-04: 申込は雪ともで受けるようになったので「申込の届け先（受け取り口）」は外した。
@@ -23,11 +24,13 @@ const INQUIRY_TABS = [
   { key: "schedule", label: "スケジュール追加" },
   { key: "applicants", label: "申込者管理" },
 ] as const;
+// 公式 LINE 連携は、まずつなぐ。つないでいない間は、ほかの項目はグレー（見られるが設定はできない）
 const LINE_TABS = [
-  { key: "lineMenu", label: "リッチメニュー" },
   { key: "lineConnect", label: "LINE とつなぐ" },
+  { key: "lineMenu", label: "リッチメニュー" },
   { key: "lineAuto", label: "自動メッセージ" },
 ] as const;
+const NEEDS_LINE: ReadonlySet<TabKey> = new Set<TabKey>(["lineMenu", "lineAuto"]);
 type TabKey = (typeof HOME_TABS)[number]["key"] | (typeof INQUIRY_TABS)[number]["key"] | (typeof LINE_TABS)[number]["key"];
 type Tab = { key: TabKey; label: string };
 
@@ -36,23 +39,38 @@ export default function ProAdmin({ accountId }: { accountId: string }) {
   const [tab, setTab] = useState<TabKey>("page");
   /** スケジュール追加から「申込者を見る」で来たとき、開くイベント */
   const [applicantTarget, setApplicantTarget] = useState<ApplicantTarget | null>(null);
-  const item = (t: Tab) => (
-    <li key={t.key} className="shrink-0">
-      <button
-        type="button"
-        aria-current={tab === t.key ? "page" : undefined}
-        className={`w-full whitespace-nowrap rounded-lg px-4 py-2.5 text-left text-sm font-bold transition-colors ${
-          tab === t.key ? "bg-[#1a3060] text-white" : "text-[#1a3060] hover:bg-[#f0f4fa]"
-        } ${focusRing}`}
-        onClick={() => {
-          setApplicantTarget(null);
-          setTab(t.key);
-        }}
-      >
-        {t.label}
-      </button>
-    </li>
-  );
+  /** 公式 LINE とつないでいるか（読み込み中は null。グレーにしない） */
+  const [lineConnected, setLineConnected] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    authedFetch("/api/pro/getLine").then(({ status, data }) => {
+      if (status === 200) setLineConnected(Boolean((data as { connected?: unknown }).connected));
+    });
+  }, []);
+
+  const item = (t: Tab) => {
+    const greyed = lineConnected === false && NEEDS_LINE.has(t.key);
+    const current = tab === t.key;
+    return (
+      <li key={t.key} className="shrink-0">
+        <button
+          type="button"
+          aria-current={current ? "page" : undefined}
+          className={`flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2.5 text-left text-sm font-bold transition-colors ${
+            current ? (greyed ? "bg-gray-400 text-white" : "bg-[#1a3060] text-white") : greyed ? "text-gray-400 hover:bg-gray-50" : "text-[#1a3060] hover:bg-[#f0f4fa]"
+          } ${focusRing}`}
+          onClick={() => {
+            setApplicantTarget(null);
+            setTab(t.key);
+          }}
+        >
+          {t.label}
+          {greyed && <span className={`rounded px-1.5 py-0.5 text-[10px] font-normal ${current ? "bg-white/20" : "bg-gray-100"}`}>未接続</span>}
+        </button>
+      </li>
+    );
+  };
+  const goConnect = () => setTab("lineConnect");
   return (
     <div className="flex flex-col gap-6 md:flex-row md:items-start md:gap-8">
       <aside className="md:sticky md:top-24 md:w-52 md:shrink-0">
@@ -88,9 +106,9 @@ export default function ProAdmin({ accountId }: { accountId: string }) {
         {tab === "lessons" && <LessonMenu key="lesson" kind="lesson" />}
         {tab === "products" && <LessonMenu key="product" kind="product" />}
         {tab === "page" && <PageSetting />}
-        {tab === "lineMenu" && <RichMenuSetting />}
-        {tab === "lineConnect" && <LineConnect />}
-        {tab === "lineAuto" && <AutoMessageSetting />}
+        {tab === "lineMenu" && <RichMenuSetting onGoConnect={goConnect} />}
+        {tab === "lineConnect" && <LineConnect onConnectedChange={setLineConnected} />}
+        {tab === "lineAuto" && <AutoMessageSetting onGoConnect={goConnect} />}
       </div>
     </div>
   );

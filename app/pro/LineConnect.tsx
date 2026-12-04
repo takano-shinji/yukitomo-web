@@ -25,7 +25,7 @@ type Status =
  * 公式 LINE 連携（段階1: つなぐ）。プロ本人が LINE Developers で発行した鍵を貼る。
  * 貼った鍵は暗号化して保存し、二度と画面には出さない。
  */
-export default function LineConnect() {
+export default function LineConnect({ onConnectedChange }: { onConnectedChange?: (connected: boolean) => void }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [secret, setSecret] = useState("");
   const [token, setToken] = useState("");
@@ -40,6 +40,12 @@ export default function LineConnect() {
       else setMessage({ ok: false, text: errorMessage(data) });
     });
   }, []);
+
+  // サイドバーのグレー（つないでいないとき）を、つないだ・外したときにすぐ切り替える
+  const connected = status?.connected;
+  useEffect(() => {
+    if (connected !== undefined) onConnectedChange?.(connected);
+  }, [connected, onConnectedChange]);
 
   async function connect(e: FormEvent) {
     e.preventDefault();

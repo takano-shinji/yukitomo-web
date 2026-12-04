@@ -153,6 +153,9 @@ export const FIELD_LABELS: Record<string, string> = {
   channelSecret: "チャネルシークレット",
   accessToken: "チャネルアクセストークン",
   liffId: "LIFF ID",
+  customerTags: "タグ",
+  customerMemo: "メモ",
+  lineUserId: "お客さん",
   paid: "入金の確認",
   range: "表示する期間",
 };

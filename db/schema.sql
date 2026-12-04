@@ -229,3 +229,14 @@ ALTER TABLE pro_application ADD COLUMN IF NOT EXISTS line_user_id text;
 ALTER TABLE pro_application DROP CONSTRAINT IF EXISTS pro_application_source_check;
 ALTER TABLE pro_application ADD CONSTRAINT pro_application_source_check CHECK (source IN ('web', 'manual', 'line'));
 CREATE INDEX IF NOT EXISTS pro_application_line_user_idx ON pro_application (pro_id, line_user_id) WHERE line_user_id IS NOT NULL;
+
+-- 2026-12-04 顧客管理（公式 LINE 連携）。お客さんは LINE のユーザー ID で1人。プロが付けるタグとメモだけを持つ
+-- （名前・電話・参加回数などは pro_line_friend と pro_application からその場で数える）
+CREATE TABLE IF NOT EXISTS pro_line_customer (
+  pro_id        integer NOT NULL REFERENCES pro_account(id),
+  line_user_id  text NOT NULL,
+  tags          jsonb NOT NULL DEFAULT '[]',           -- ["中級","月額検討中"]
+  memo          text,                                  -- プロだけが見る
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (pro_id, line_user_id)
+);

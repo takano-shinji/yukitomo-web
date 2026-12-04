@@ -9,6 +9,7 @@ import { lineApplyLiffId } from "./lineLogin";
 import { asRichMenuMode, richMenuSettings, saveRichMenuSettings, syncRichMenu, type RichMenuInput } from "./lineRichMenu";
 import { isHiddenItemList, MAX_QUESTION_KEYWORD } from "./richMenu";
 import { AUTO_MESSAGE_ACTIONS, hasReplyFor, runAutoMessageAction, type AutoMessageAction } from "./lineAutoMessage";
+import { CUSTOMER_ACTIONS, runCustomerAction, type CustomerAction } from "./lineCustomer";
 import { isOwnImageUrl } from "./blob";
 import { NO_END_DATE, parseLoopRule, type LoopRule } from "./loopRule";
 import { loopAvailability, loopSlotDetails, type LoopEventInput } from "./loopSlots";
@@ -617,6 +618,8 @@ export const PRO_ACTIONS = {
   ...LINE_ACTIONS,
   // 公式 LINE の自動メッセージ（lib/pro/lineAutoMessage.ts）
   ...AUTO_MESSAGE_ACTIONS,
+  // 顧客管理（lib/pro/lineCustomer.ts）
+  ...CUSTOMER_ACTIONS,
 } as const;
 export type ProAction = keyof typeof PRO_ACTIONS;
 
@@ -631,8 +634,11 @@ export async function runProAction(proId: number, action: ProAction, query: URLS
   if (Object.hasOwn(AUTO_MESSAGE_ACTIONS, action)) {
     return runAutoMessageAction(proId, action as AutoMessageAction, body);
   }
+  if (Object.hasOwn(CUSTOMER_ACTIONS, action)) {
+    return runCustomerAction(proId, action as CustomerAction, body);
+  }
   const sql = db();
-  switch (action as Exclude<ProAction, ApplicationAction | LineAction | AutoMessageAction>) {
+  switch (action as Exclude<ProAction, ApplicationAction | LineAction | AutoMessageAction | CustomerAction>) {
     case "getSetting": {
       const rows = await sql`SELECT receiver_url FROM pro_account WHERE id = ${proId}`;
       return ok({ receiverUrl: rows[0]?.receiver_url ?? undefined });

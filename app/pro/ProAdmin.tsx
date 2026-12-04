@@ -9,6 +9,7 @@ import ProDashboard from "./ProDashboard";
 import LineConnect from "./LineConnect";
 import RichMenuSetting from "./RichMenuSetting";
 import AutoMessageSetting from "./AutoMessageSetting";
+import CustomerList from "./CustomerList";
 import { authedFetch } from "./session";
 
 // 作業する順に並べる。
@@ -29,8 +30,9 @@ const LINE_TABS = [
   { key: "lineConnect", label: "LINE とつなぐ" },
   { key: "lineMenu", label: "リッチメニュー" },
   { key: "lineAuto", label: "自動メッセージ" },
+  { key: "lineCustomers", label: "顧客管理" },
 ] as const;
-const NEEDS_LINE: ReadonlySet<TabKey> = new Set<TabKey>(["lineMenu", "lineAuto"]);
+const NEEDS_LINE: ReadonlySet<TabKey> = new Set<TabKey>(["lineMenu", "lineAuto", "lineCustomers"]);
 type TabKey = (typeof HOME_TABS)[number]["key"] | (typeof INQUIRY_TABS)[number]["key"] | (typeof LINE_TABS)[number]["key"];
 type Tab = { key: TabKey; label: string };
 
@@ -109,6 +111,7 @@ export default function ProAdmin({ accountId }: { accountId: string }) {
         {tab === "lineMenu" && <RichMenuSetting onGoConnect={goConnect} />}
         {tab === "lineConnect" && <LineConnect onConnectedChange={setLineConnected} />}
         {tab === "lineAuto" && <AutoMessageSetting onGoConnect={goConnect} />}
+        {tab === "lineCustomers" && <CustomerList onGoConnect={goConnect} />}
       </div>
     </div>
   );

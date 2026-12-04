@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { firstRoutes } from "./lineRoute";
 
 /**
  * 顧客管理（管理画面「公式 LINE 連携 → 顧客管理」）。
@@ -45,6 +46,8 @@ export type Customer = {
   upcoming: CustomerVisit[];
   /** 受けたレッスン（メニュー名、なければイベント名）と回数 */
   lessons: { title: string; count: number }[];
+  /** 流入経路（その経路から友だちになった。なければ空） */
+  route: string;
   tags: string[];
   memo: string;
 };
@@ -60,7 +63,7 @@ function asTags(v: unknown): string[] {
 
 async function customerList(proId: number): Promise<{ connected: boolean; customers: Customer[] }> {
   const sql = db();
-  const [channel, friends, apps, metas] = await Promise.all([
+  const [channel, friends, apps, metas, routes] = await Promise.all([
     sql`SELECT 1 FROM pro_line_channel WHERE pro_id = ${proId}`,
     sql`SELECT line_user_id, display_name, followed_at, blocked_at FROM pro_line_friend WHERE pro_id = ${proId}`,
     // 日付は日本時間。ループ設定の枠は枠の日、それ以外はイベントの期間
@@ -75,6 +78,7 @@ async function customerList(proId: number): Promise<{ connected: boolean; custom
       WHERE a.pro_id = ${proId} AND a.line_user_id IS NOT NULL AND a.purged_at IS NULL
       ORDER BY a.created_at`,
     sql`SELECT line_user_id, tags, memo FROM pro_line_customer WHERE pro_id = ${proId}`,
+    firstRoutes(proId),
   ]);
 
   const today = todayJst();
@@ -82,7 +86,7 @@ async function customerList(proId: number): Promise<{ connected: boolean; custom
   const get = (id: string): Customer => {
     let c = map.get(id);
     if (!c) {
-      c = { lineUserId: id, displayName: "", name: "", phone: "", status: "notFriend", followedAt: null, visits: 0, firstVisit: null, lastVisit: null, upcoming: [], lessons: [], tags: [], memo: "" };
+      c = { lineUserId: id, displayName: "", name: "", phone: "", status: "notFriend", followedAt: null, visits: 0, firstVisit: null, lastVisit: null, upcoming: [], lessons: [], route: "", tags: [], memo: "" };
       map.set(id, c);
     }
     return c;
@@ -124,6 +128,7 @@ async function customerList(proId: number): Promise<{ connected: boolean; custom
     c.memo = String(m.memo ?? "");
   }
   for (const c of map.values()) {
+    c.route = routes.get(c.lineUserId) ?? "";
     c.upcoming.sort((x, y) => x.from.localeCompare(y.from));
     const m = lessonCount.get(c.lineUserId);
     c.lessons = m ? [...m.entries()].map(([title, count]) => ({ title, count })).sort((x, y) => y.count - x.count || x.title.localeCompare(y.title)) : [];

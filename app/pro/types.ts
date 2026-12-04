@@ -156,6 +156,9 @@ export const FIELD_LABELS: Record<string, string> = {
   customerTags: "タグ",
   customerMemo: "メモ",
   lineUserId: "お客さん",
+  routeName: "経路の名前",
+  routeMessage: "送る文",
+  routes: "流入経路（50件まで）",
   paid: "入金の確認",
   range: "表示する期間",
 };

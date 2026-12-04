@@ -240,3 +240,29 @@ CREATE TABLE IF NOT EXISTS pro_line_customer (
   updated_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (pro_id, line_user_id)
 );
+
+-- 2026-12-04 流入経路（公式 LINE 連携）。経路ごとの URL（LIFF に ?route=<route_key>）から来て友だちになった人に、経路のメッセージを返信で送る
+CREATE TABLE IF NOT EXISTS pro_line_route (
+  id               serial PRIMARY KEY,
+  pro_id           integer NOT NULL REFERENCES pro_account(id),
+  route_key        text NOT NULL UNIQUE,                 -- URL に入れる英小文字と数字8文字
+  name             text NOT NULL,                        -- プロが付ける名前（例: チラシ 12月）
+  message          text NOT NULL DEFAULT '',             -- 友だちになった人へ返す文
+  message_enabled  boolean NOT NULL DEFAULT true,
+  deleted          boolean NOT NULL DEFAULT false,       -- 消しても記録のために行は残す
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pro_line_route_pro_idx ON pro_line_route (pro_id, deleted, id);
+-- 経路の URL を開いた記録。直後に友だちになったら follow_matched_at（＝その経路から友だちになった）、文を送ったら message_sent_at
+CREATE TABLE IF NOT EXISTS pro_line_route_visit (
+  id                 bigserial PRIMARY KEY,
+  pro_id             integer NOT NULL REFERENCES pro_account(id),
+  route_id           integer NOT NULL REFERENCES pro_line_route(id),
+  line_user_id       text NOT NULL,
+  visited_at         timestamptz NOT NULL DEFAULT now(),
+  follow_matched_at  timestamptz,
+  message_sent_at    timestamptz
+);
+CREATE INDEX IF NOT EXISTS pro_line_route_visit_user_idx ON pro_line_route_visit (pro_id, line_user_id, visited_at);
+CREATE INDEX IF NOT EXISTS pro_line_route_visit_route_idx ON pro_line_route_visit (route_id);

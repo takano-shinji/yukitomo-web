@@ -1,10 +1,12 @@
 import "server-only";
+import { after } from "next/server";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import { openSecret, sealSecret, secretBoxReady } from "./secretBox";
 import { removeRichMenuBeforeDisconnect } from "./lineRichMenu";
 import { enabledKeywordReplies, keywordMatches, type KeywordReply } from "./lineAutoMessage";
 import { LIFF_ID, saveLiffId, savedLiffId } from "./lineLogin";
+import { markRouteMessageSent, matchRouteAfterFollow } from "./lineRoute";
 
 /**
  * 公式 LINE 連携（段階1: つなぐ）。
@@ -157,16 +159,17 @@ async function displayName(token: string, userId: string): Promise<string | null
 const USER_ID = /^U[0-9a-f]{32}$/;
 
 /** 返信（Reply API）。失敗しても受け口の返事は 200 のまま（LINE に送り直させない） */
-async function replyText(token: string, replyToken: string, text: string): Promise<void> {
+async function replyText(token: string, replyToken: string, text: string): Promise<boolean> {
   try {
-    await fetch(`${LINE_API}/v2/bot/message/reply`, {
+    const res = await fetch(`${LINE_API}/v2/bot/message/reply`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ replyToken, messages: [{ type: "text", text }] }),
       cache: "no-store",
     });
+    return res.ok;
   } catch {
-    // 何もしない
+    return false;
   }
 }
 
@@ -174,6 +177,7 @@ async function replyText(token: string, replyToken: string, text: string): Promi
  * 受け口に届いたものを処理する。返すのは HTTP ステータスだけ（LINE へは中身を返さない）。
  * - 受け口の文字列が知らない／署名が合わない／宛先の公式 LINE が違う → 401（何もしない）
  * - 友だち追加（follow）→ 記録（ブロック解除も同じ）、ブロック（unfollow）→ ブロックの日時
+ * - 友だち追加の直前に流入経路の URL を開いていたら、その経路の文を返信（lib/pro/lineRoute.ts）
  * 初回のあいさつは雪ともからは送らない（LINE Official Account Manager の「あいさつメッセージ」に任せる。2通にならないように）
  * - 文字のメッセージ → キーワード自動メッセージに合えば返信
  */
@@ -211,6 +215,18 @@ export async function handleLineWebhook(webhookKey: string, rawBody: string, sig
         ON CONFLICT (pro_id, line_user_id) DO UPDATE SET
           display_name = COALESCE(EXCLUDED.display_name, pro_line_friend.display_name),
           followed_at = now(), blocked_at = NULL, updated_at = now()`;
+      // 流入経路: 直前に経路の URL を開いていたら、その経路の文を返信で送る（経路の記録を少し待つので、LINE への返事のあとでやる）
+      const replyToken = typeof ev.replyToken === "string" ? ev.replyToken : null;
+      if (token && replyToken) {
+        after(async () => {
+          try {
+            const hit = await matchRouteAfterFollow(proId, userId);
+            if (hit && (await replyText(token, replyToken, hit.text))) await markRouteMessageSent(hit.visitId);
+          } catch {
+            console.error("line route message failed");
+          }
+        });
+      }
     } else if (ev.type === "message") {
       // キーワード自動メッセージ: 文字のメッセージで、上から順に見て最初に合ったものを返信する。中身は保存しない
       const msg = ev.message as Body | undefined;

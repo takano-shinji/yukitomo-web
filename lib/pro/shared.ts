@@ -214,7 +214,7 @@ export type ProApplication = {
   status: "accepted" | "canceled";
   attendance: "" | "came" | "absent";
   memo: string;
-  source: "web" | "manual";
+  source: "web" | "manual" | "line";
   createdAt: string;
   /** 期限が来て中身を消したもの */
   purged: boolean;

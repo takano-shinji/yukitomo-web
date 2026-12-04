@@ -330,6 +330,7 @@ function ApplicantCard({
         </span>
         {canceled && <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs text-gray-700">キャンセル</span>}
         {a.source === "manual" && <span className="rounded-full bg-[#f0f4fa] px-2 py-0.5 text-xs text-[#1a3060]">手で追加</span>}
+        {a.source === "line" && <span className="rounded-full bg-[#e6f9ee] px-2 py-0.5 text-xs text-[#05833d]">LINE</span>}
         {prepaid && !canceled && (
           <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${a.paidAt ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800"}`}>
             {a.paidAt ? `入金済み ${a.paidAt.slice(5, 10).replace("-", "/")}` : "未入金"}

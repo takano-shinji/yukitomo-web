@@ -175,7 +175,9 @@ export async function insertSlotApplication(a: {
   phone: string | null;
   answers: Record<string, string>;
   memo?: string | null;
-  source: "web" | "manual";
+  source: "web" | "manual" | "line";
+  /** LINE で受けたときの LINE のユーザー ID（同じ人の二重の申込を断るのにも使う） */
+  lineUserId?: string | null;
   ipHash?: string | null;
   /** 公開ページからは、受付中（is_open）のものだけ */
   openOnly: boolean;
@@ -184,9 +186,9 @@ export async function insertSlotApplication(a: {
   const [, inserted] = await sql.transaction([
     sql`SELECT pg_advisory_xact_lock(${a.proId})`,
     sql`
-      INSERT INTO pro_application (pro_id, event_id, slot_start, slot_end, name, email, phone, answers, memo, source, ip_hash)
+      INSERT INTO pro_application (pro_id, event_id, slot_start, slot_end, name, email, phone, answers, memo, source, line_user_id, ip_hash)
       SELECT ${a.proId}, e.id, ${a.slotStart}::timestamptz, ${a.slotEnd}::timestamptz, ${a.name}, ${a.email}, ${a.phone},
-             ${JSON.stringify(a.answers)}::jsonb, ${a.memo ?? null}, ${a.source}, ${a.ipHash ?? null}
+             ${JSON.stringify(a.answers)}::jsonb, ${a.memo ?? null}, ${a.source}, ${a.lineUserId ?? null}, ${a.ipHash ?? null}
       FROM pro_event e
       WHERE e.id = ${a.eventId} AND e.pro_id = ${a.proId} AND e.schedule_type = 'loop' AND (${!a.openOnly} OR e.is_open)
         -- 枠の人数より少ない
@@ -200,6 +202,8 @@ export async function insertSlotApplication(a: {
                AND x.slot_end > ${a.slotStart}::timestamptz - make_interval(mins => ${a.buffer}))
         AND (${a.email}::text IS NULL OR NOT EXISTS (SELECT 1 FROM pro_application x
              WHERE x.event_id = e.id AND x.slot_start = ${a.slotStart}::timestamptz AND x.status = 'accepted' AND x.email = ${a.email}))
+        AND (${a.lineUserId ?? null}::text IS NULL OR NOT EXISTS (SELECT 1 FROM pro_application x
+             WHERE x.event_id = e.id AND x.slot_start = ${a.slotStart}::timestamptz AND x.status = 'accepted' AND x.line_user_id = ${a.lineUserId ?? null}))
       RETURNING id`,
   ]);
   return inserted.length > 0 ? String(inserted[0].id) : null;

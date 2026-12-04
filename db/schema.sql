@@ -216,3 +216,16 @@ CREATE TABLE IF NOT EXISTS pro_line_keyword_reply (
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS pro_line_keyword_reply_pro ON pro_line_keyword_reply (pro_id, id);
+
+-- 2026-12-04 LINE の中の申し込みページ（LIFF）。プロが自分の LINE ログインチャネルに作った LIFF の ID。
+-- 公式 LINE をつないでいて（pro_line_channel）、ここに LIFF があるプロは、申し込みを必ず LINE で受ける。つなぎを外しても残す（つなぎ直したら戻る）
+CREATE TABLE IF NOT EXISTS pro_line_liff (
+  pro_id      integer PRIMARY KEY REFERENCES pro_account(id),
+  liff_id     text NOT NULL,                           -- <LINE ログインのチャネル ID>-<8文字>。秘密ではない
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+-- LINE で受けた申し込みは、その人の LINE のユーザー ID（プロのプロバイダーの中での ID）を持つ
+ALTER TABLE pro_application ADD COLUMN IF NOT EXISTS line_user_id text;
+ALTER TABLE pro_application DROP CONSTRAINT IF EXISTS pro_application_source_check;
+ALTER TABLE pro_application ADD CONSTRAINT pro_application_source_check CHECK (source IN ('web', 'manual', 'line'));
+CREATE INDEX IF NOT EXISTS pro_application_line_user_idx ON pro_application (pro_id, line_user_id) WHERE line_user_id IS NOT NULL;

@@ -7,9 +7,10 @@ import { errorMessage } from "./types";
 
 const inputCls = `min-h-11 w-full rounded-lg border border-gray-300 px-3 font-mono text-sm ${focusRing}`;
 
+type Liff = { liffId: string | null; liffEndpointPath: string };
 type Status =
-  | { connected: false; ready: boolean }
-  | {
+  | ({ connected: false; ready: boolean } & Liff)
+  | ({
       connected: true;
       ready: boolean;
       botName: string;
@@ -19,7 +20,7 @@ type Status =
       lastWebhookAt: string | null;
       friendCount: number;
       blockedCount: number;
-    };
+    } & Liff);
 
 /**
  * 公式 LINE 連携（段階1: つなぐ）。プロ本人が LINE Developers で発行した鍵を貼る。
@@ -182,6 +183,15 @@ export default function LineConnect({ onConnectedChange }: { onConnectedChange?:
         </p>
       )}
 
+      {status.connected && !editing && (
+        <LiffSetting
+          key={status.liffId ?? ""}
+          saved={status.liffId}
+          endpointUrl={`${window.location.origin}${status.liffEndpointPath}`}
+          onSaved={(next) => setStatus(next)}
+        />
+      )}
+
       <section className="flex flex-col gap-2 rounded-lg bg-[#f0f4fa] p-4 text-xs leading-relaxed">
         <p className="font-bold">つなぐ手順</p>
         <ol className="list-decimal pl-5">
@@ -196,5 +206,103 @@ export default function LineConnect({ onConnectedChange }: { onConnectedChange?:
         </p>
       </section>
     </div>
+  );
+}
+
+/**
+ * LINE の中の申し込みページ（LIFF）。プロが自分の LINE ログインチャネルに LIFF を作り、その ID を貼る。
+ * 貼ると、公開ページの申し込みは「LINE で申し込む」だけになる（フォームは出さない）。
+ */
+function LiffSetting({ saved, endpointUrl, onSaved }: { saved: string | null; endpointUrl: string; onSaved: (s: Status) => void }) {
+  const [liffId, setLiffId] = useState(saved ?? "");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function save(value: string) {
+    if (value === "" && !window.confirm("LINE の中の申し込みページを外します。公開ページの申し込みは、ウェブのフォームに戻ります。よろしいですか？")) return;
+    setBusy(true);
+    setMessage(null);
+    const { status: s, data } = await authedFetch("/api/pro/saveLiff", { method: "POST", body: JSON.stringify({ liffId: value }) });
+    setBusy(false);
+    if (s === 200) {
+      onSaved(data as unknown as Status);
+      setMessage({ ok: true, text: value ? "保存しました。公開ページの申し込みは「LINE で申し込む」になりました。" : "外しました。公開ページの申し込みはフォームに戻りました。" });
+    } else {
+      setMessage({ ok: false, text: errorMessage(data) });
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
+      <h3 className="font-bold">申し込みを LINE で受ける（LINE の中の申し込みページ）</h3>
+      {saved ? (
+        <p className="rounded bg-green-50 p-2 text-xs text-green-800">
+          設定済みです。公開ページの申し込みは「LINE で申し込む」だけになり、申し込みは LINE の友だちと結び付いて記録されます。リッチメニューの「レッスンスケジュール」「ショップ」も、この申し込みページを開きます。
+        </p>
+      ) : (
+        <p className="rounded bg-amber-50 p-2 text-xs">
+          まだ設定していません。いまは公開ページのフォーム（名前・メール）で申し込みを受けています。設定すると、申し込みは必ず LINE を通るようになります。
+        </p>
+      )}
+      <div className="flex flex-col gap-1">
+        <p className="font-bold">エンドポイント URL（LIFF に登録する URL）</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="break-all rounded bg-gray-100 px-2 py-1 text-xs">{endpointUrl}</code>
+          <button
+            type="button"
+            className={`rounded-full border border-[#1a3060] px-2.5 py-0.5 text-xs text-[#1a3060] ${focusRing}`}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(endpointUrl);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              } catch {
+                setCopied(false);
+              }
+            }}
+          >
+            {copied ? "コピーしました" : "コピー"}
+          </button>
+        </div>
+      </div>
+      <label className="flex flex-col gap-1">
+        LIFF ID
+        <input
+          className={inputCls}
+          value={liffId}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="1234567890-AbCdEfGh"
+          onChange={(e) => setLiffId(e.target.value.trim())}
+        />
+        <span className="text-xs text-gray-500">LINE Developers → LINE ログインのチャネル →「LIFF」タブにあります。秘密の鍵ではありません。</span>
+      </label>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" disabled={busy || !liffId || liffId === saved} className={btnPrimary} onClick={() => void save(liffId)}>
+          保存
+        </button>
+        {saved && (
+          <button type="button" disabled={busy} className={`rounded-lg border border-red-300 px-4 py-2 text-sm font-bold text-red-700 ${focusRing}`} onClick={() => void save("")}>
+            外す
+          </button>
+        )}
+      </div>
+      {message && (
+        <p role="status" className={`text-sm ${message.ok ? "text-green-700" : "text-red-700"}`}>
+          {message.text}
+        </p>
+      )}
+      <div className="flex flex-col gap-1 rounded-lg bg-[#f0f4fa] p-3 text-xs leading-relaxed">
+        <p className="font-bold">作り方</p>
+        <ol className="list-decimal pl-5">
+          <li>LINE Developers で、この公式 LINE（Messaging API のチャネル）と<strong>同じプロバイダー</strong>に「LINE ログイン」のチャネルを作ります（アプリタイプは「ウェブアプリ」）。別のプロバイダーだと、申し込んだ人と友だちが結び付きません。</li>
+          <li>そのチャネルの「リンクされたボット」で、この公式 LINE を選びます（申し込みのときに友だち追加の画面を出すため）。</li>
+          <li>「LIFF」タブで「追加」を押し、サイズは「Full」、エンドポイント URL に上の URL、Scope は「openid」と「profile」、「友だち追加オプション」は「On (Aggressive)」にします。</li>
+          <li>できた LIFF ID を上に貼って「保存」を押します。</li>
+          <li>チャネルの状態を「公開済み」にします（「開発中」のままだと、チャネルを作った人しか開けません）。</li>
+        </ol>
+      </div>
+    </section>
   );
 }

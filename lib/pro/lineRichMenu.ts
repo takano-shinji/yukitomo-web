@@ -25,7 +25,7 @@ export type RichMenuMode = "yukitomo" | "original";
 export const asRichMenuMode = (v: unknown): RichMenuMode => (v === "yukitomo" ? "yukitomo" : "original");
 
 /** richMenuAreas に渡す材料（lib/pro/service.ts の richMenuModel が作る） */
-export type RichMenuInput = { accountId: string; hasShop: boolean; menuSns: { key: SnsKey; url: string }[]; hidden: RichMenuItemKey[]; questionKeyword: string };
+export type RichMenuInput = { accountId: string; hasShop: boolean; menuSns: { key: SnsKey; url: string }[]; hidden: RichMenuItemKey[]; questionKeyword: string; liffId: string | null };
 
 class LineApiError extends Error {
   constructor(public readonly code: "lineTokenInvalid" | "lineUnavailable") {

@@ -46,21 +46,38 @@ const SUBMIT_ERRORS: Record<string, string> = {
   too_long: "入力が長すぎます。",
   busy: "混み合っています。少し待ってからもう一度お試しください。",
   invalid: "送信内容を読み取れませんでした。",
+  lineAuth: "LINE の確認が切れました。このページを閉じて、もう一度開いてください。",
+  lineRequired: "申し込みは LINE から受け付けています。ページを読み込み直してください。",
 };
 
-type Props = { accountId: string; initialMonth: string; initial: ProCalendar };
+/**
+ * 申し込みを LINE で受けるプロのとき。
+ * - button: 公開ページ。フォームの代わりに「LINE で申し込む」を出す（LINE の中の申し込みページを開く）
+ * - liff: LINE の中の申し込みページ。メールは聞かず、本人の確認（ID トークン）を付けて送る。前回の名前・電話番号を入れておく
+ */
+export type LineApply = { mode: "button"; liffId: string } | { mode: "liff"; idToken: string; prefill: { name: string; phone: string } };
 
-export default function ProPublicCalendar({ accountId, initialMonth, initial }: Props) {
+type Props = { accountId: string; initialMonth: string; initial: ProCalendar; line?: LineApply };
+
+export default function ProPublicCalendar({ accountId, initialMonth, initial, line }: Props) {
   // レッスン紹介の「次の日程」から来たとき（?event=…&date=…）は、その月を開いて詳細を出す
   const searchParams = useSearchParams();
   const linkedEvent = /^[0-9]{1,9}$/.test(searchParams.get("event") ?? "") ? searchParams.get("event")! : "";
   const linkedDate = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(searchParams.get("date") ?? "") ? searchParams.get("date")! : "";
   // ループ設定の枠から来たとき（&slot=1）は、その日の時間帯の一覧を開く
   const linkedSlot = searchParams.get("slot") === "1" && linkedDate !== "";
+  // 公開ページで時間まで選んでから LINE に来たとき（&start=HH:MM）は、その枠をそのまま開く
+  const linkedStart = /^[0-9]{2}:[0-9]{2}$/.test(searchParams.get("start") ?? "") ? searchParams.get("start")! : "";
   const [schedules, setSchedules] = useState<ProCalendarSchedule[]>(initial.scheduleList);
   const [loops, setLoops] = useState<ProCalendarLoop[]>(initial.loopList ?? []);
   const [panel, setPanel] = useState<Panel>(
-    linkedSlot ? { kind: "day", date: linkedDate } : linkedEvent ? { kind: "detail", id: linkedEvent } : { kind: "none" },
+    linkedSlot && linkedEvent && linkedStart
+      ? { kind: "slot", id: linkedEvent, date: linkedDate, start: linkedStart }
+      : linkedSlot
+        ? { kind: "day", date: linkedDate }
+        : linkedEvent
+          ? { kind: "detail", id: linkedEvent }
+          : { kind: "none" },
   );
   const panelRef = useRef<HTMLDivElement>(null);
   const viewMonth = useRef<Date | null>(null);
@@ -148,7 +165,7 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm text-gray-600">
-        予定を押すと、下に詳細と申し込みフォームが出ます。
+        {line?.mode === "button" ? "予定を押すと、下に詳細と「LINE で申し込む」ボタンが出ます。" : "予定を押すと、下に詳細と申し込みフォームが出ます。"}
         {loops.length > 0 && "「○ 空きあり・△ 残りわずか・× 満席」の予定は、押すとその日の時間帯から選べます。"}
       </p>
       <div className="pro-calendar text-sm">
@@ -238,6 +255,7 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
             schedule={selected}
             remaining={remaining(selected)}
             onSubmitted={load}
+            line={line}
           />
         )}
         {selectedLoop && selectedSlot && (
@@ -249,6 +267,7 @@ export default function ProPublicCalendar({ accountId, initialMonth, initial }: 
             slot={selectedSlot}
             remaining={selectedSlot.remaining}
             onSubmitted={load}
+            line={line}
             onBack={() => show({ kind: "day", date: selectedSlot.date })}
           />
         )}
@@ -265,6 +284,7 @@ function EventDetail({
   remaining,
   onSubmitted,
   onBack,
+  line,
 }: {
   accountId: string;
   accountName: string;
@@ -274,11 +294,13 @@ function EventDetail({
   remaining: number | null;
   onSubmitted: () => void;
   onBack?: () => void;
+  line?: LineApply;
 }) {
   const router = useRouter();
-  const [name, setName] = useState("");
+  const inLiff = line?.mode === "liff";
+  const [name, setName] = useState(inLiff ? line.prefill.name : "");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(inLiff ? line.prefill.phone : "");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [website, setWebsite] = useState("");
   const [sending, setSending] = useState(false);
@@ -286,10 +308,14 @@ function EventDetail({
   const isFull = remaining === 0;
   // お名前・メールアドレスはいつも聞く。電話番号はプロが項目に入れたときだけ
   const custom = customFields(s.applyFields);
-  const phoneField = custom.find((f) => f.label === PHONE_LABEL);
+  // LINE の中では、メールの代わりに電話番号をいつも聞く（必須）
+  const phoneField = inLiff ? { label: PHONE_LABEL, required: true } : custom.find((f) => f.label === PHONE_LABEL);
   const others = custom.filter((f) => f.label !== PHONE_LABEL);
   const missingRequired =
-    !name.trim() || !email.trim() || (phoneField?.required && !phone.trim()) || others.some((f) => f.required && !(answers[f.label] ?? "").trim());
+    !name.trim() ||
+    (!inLiff && !email.trim()) ||
+    (phoneField?.required && !phone.trim()) ||
+    others.some((f) => f.required && !(answers[f.label] ?? "").trim());
   const days = s.startDate === s.endDate ? formatDate(s.startDate) : `${formatDate(s.startDate)} 〜 ${formatDate(s.endDate)}`;
   const period = slot
     ? `${formatDate(slot.date)} ${timeRangeText(slot.start, slot.end)}`
@@ -312,7 +338,7 @@ function EventDetail({
           eventId: s.id,
           ...(slot ? { slotDate: slot.date, slotStart: slot.start } : {}),
           name,
-          email,
+          ...(inLiff ? { idToken: line.idToken } : { email }),
           phone,
           answers,
           website,
@@ -338,7 +364,10 @@ function EventDetail({
         router.push(`/pros/${accountId}/thanks`);
         return;
       } else {
-        const base = SUBMIT_ERRORS[data.error ?? ""] ?? "申し込めませんでした。もう一度お試しください。";
+        const base =
+          inLiff && data.error === "already"
+            ? "この回には、すでに申し込まれています。"
+            : (SUBMIT_ERRORS[data.error ?? ""] ?? "申し込めませんでした。もう一度お試しください。");
         setResult({ ok: false, text: data.field ? `${base}（${data.field}）` : base });
         if (data.error === "full" || data.error === "closed" || data.error === "taken") onSubmitted();
       }
@@ -404,47 +433,75 @@ function EventDetail({
         </p>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 border-t border-gray-100 pt-4" noValidate>
-        <h3 className="text-base font-bold text-[#3d3d3d]">申し込む</h3>
-        <TextField label={NAME_LABEL} required value={name} maxLength={100} autoComplete="name" onChange={setName} />
-        <TextField label={EMAIL_LABEL} required type="email" value={email} maxLength={254} autoComplete="email" onChange={setEmail} />
-        {phoneField && (
-          <TextField label={PHONE_LABEL} required={phoneField.required} type="tel" value={phone} maxLength={20} autoComplete="tel" onChange={setPhone} />
-        )}
-        {others.map((f) => (
-          <TextField
-            key={f.label}
-            label={f.label}
-            required={f.required}
-            value={answers[f.label] ?? ""}
-            maxLength={MAX_ANSWER_LEN}
-            onChange={(v) => setAnswers({ ...answers, [f.label]: v })}
-          />
-        ))}
-        {/* 人には見えない欄（機械による送信よけ） */}
-        <div className="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
-          <label>
-            ウェブサイト
-            <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
-          </label>
-        </div>
-        <p className="text-xs text-gray-500">
-          入力した情報は、{accountName}さんと雪ともが、この申し込みの対応のためだけに使います。くわしくは
-          <Link href="/privacy" className="underline text-[#1a3060]">
-            プライバシーポリシー
-          </Link>
-          をご覧ください。
-        </p>
-        <button type="submit" className={btnPrimary} disabled={sending || isFull || Boolean(missingRequired)}>
-          {isFull ? "満員です" : sending ? "送信中…" : "申し込む"}
-        </button>
-        {result && (
-          <p role="status" className={`text-sm font-bold ${result.ok ? "text-green-700" : "text-red-700"}`}>
-            {result.text}
+      {line?.mode === "button" ? (
+        <LineApplyButton liffId={line.liffId} eventId={s.id} date={slot?.date ?? s.startDate} start={slot?.start} disabled={isFull} />
+      ) : (
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 border-t border-gray-100 pt-4" noValidate>
+          <h3 className="text-base font-bold text-[#3d3d3d]">申し込む</h3>
+          {inLiff && line.prefill.name && <p className="text-xs text-gray-500">前回の内容を入れています。変わっていたら直してください。</p>}
+          <TextField label={NAME_LABEL} required value={name} maxLength={100} autoComplete="name" onChange={setName} />
+          {!inLiff && <TextField label={EMAIL_LABEL} required type="email" value={email} maxLength={254} autoComplete="email" onChange={setEmail} />}
+          {phoneField && (
+            <TextField label={PHONE_LABEL} required={phoneField.required} type="tel" value={phone} maxLength={20} autoComplete="tel" onChange={setPhone} />
+          )}
+          {others.map((f) => (
+            <TextField
+              key={f.label}
+              label={f.label}
+              required={f.required}
+              value={answers[f.label] ?? ""}
+              maxLength={MAX_ANSWER_LEN}
+              onChange={(v) => setAnswers({ ...answers, [f.label]: v })}
+            />
+          ))}
+          {/* 人には見えない欄（機械による送信よけ） */}
+          <div className="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
+            <label>
+              ウェブサイト
+              <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+            </label>
+          </div>
+          <p className="text-xs text-gray-500">
+            入力した情報{inLiff ? "と LINE の ID" : ""}は、{accountName}さんと雪ともが、{inLiff ? "申し込みの対応とお客さまの管理のため" : "この申し込みの対応のため"}だけに使います。くわしくは
+            <Link href="/privacy" className="underline text-[#1a3060]">
+              プライバシーポリシー
+            </Link>
+            をご覧ください。
           </p>
-        )}
-      </form>
+          <button type="submit" className={btnPrimary} disabled={sending || isFull || Boolean(missingRequired)}>
+            {isFull ? "満員です" : sending ? "送信中…" : "申し込む"}
+          </button>
+          {result && (
+            <p role="status" className={`text-sm font-bold ${result.ok ? "text-green-700" : "text-red-700"}`}>
+              {result.text}
+            </p>
+          )}
+        </form>
+      )}
     </section>
+  );
+}
+
+/** 公開ページ: フォームの代わりに、LINE の中の申し込みページを開くボタン */
+function LineApplyButton({ liffId, eventId, date, start, disabled }: { liffId: string; eventId: string; date: string; start?: string; disabled: boolean }) {
+  const q = new URLSearchParams({ event: eventId, date, ...(start ? { slot: "1", start } : {}) });
+  return (
+    <div className="flex flex-col gap-2 border-t border-gray-100 pt-4">
+      <h3 className="text-base font-bold text-[#3d3d3d]">申し込む</h3>
+      {disabled ? (
+        <p className="rounded-lg bg-gray-100 px-4 py-3 text-center text-sm font-bold text-gray-500">満員です</p>
+      ) : (
+        <a
+          href={`https://liff.line.me/${liffId}?${q.toString()}`}
+          className={`flex min-h-12 items-center justify-center rounded-lg bg-[#06C755] px-5 text-base font-bold text-white hover:bg-[#05a648] ${focusRing}`}
+        >
+          LINE で申し込む
+        </a>
+      )}
+      <p className="text-xs text-gray-500">
+        申し込みは LINE で受け付けています。押すと LINE が開き、申し込みのページに進みます（はじめての方は、LINE の名前とアイコンを使うことの許可と、友だち追加の画面が出ます）。
+      </p>
+    </div>
   );
 }
 

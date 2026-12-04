@@ -3,11 +3,13 @@ import { createHash } from "node:crypto";
 import { db } from "./db";
 import { expandLoop, parseLoopRule, type LoopRule } from "./loopRule";
 import { insertSlotApplication, loopAvailability, slotTimestamp } from "./loopSlots";
+import { lineApplyLiffId, verifyLiffIdToken } from "./lineLogin";
 import { customFields, EMAIL_LABEL, MAX_ANSWER_LEN, NAME_LABEL, PHONE_LABEL, type ApplyField, type ProApplication } from "./shared";
 
 /**
  * 申込（申込者の個人情報）の処理。
  * - 公開ページからの申込（ログイン不要）: applyToEvent
+ *   公式 LINE をつないで LIFF も貼ってあるプロは、LINE の中の申し込みページからだけ受ける（ID トークンで本人を確かめ、LINE のユーザー ID を残す）
  * - 管理画面の申込者管理（ログイン中のプロ）: runApplicationAction
  *
  * 守ること:
@@ -62,14 +64,19 @@ type Parsed = { name: string; email: string | null; phone: string | null; answer
 
 /**
  * 申込の中身を確かめる。fields はイベントの「申込で聞く項目」。
- * requireEmail: WEB の申込では必須、プロが手で足すときは任意。
+ * - web: メールは必須、必須の項目も確かめる
+ * - line: メールは聞かない（LINE でつながる）。電話番号は必須、必須の項目も確かめる
+ * - manual: プロが手で足すときは、どれも任意
  */
-function parseApplicant(b: Body, fields: ApplyField[], requireEmail: boolean): Parsed | { error: string; field: string } {
+type ApplyMode = "web" | "line" | "manual";
+function parseApplicant(b: Body, fields: ApplyField[], mode: ApplyMode): Parsed | { error: string; field: string } {
+  const requireEmail = mode === "web";
+  const checkRequired = mode !== "manual";
   const name = str(b.name);
   if (!name) return { error: "missing", field: NAME_LABEL };
   if (name.length > MAX_NAME_LEN) return { error: "too_long", field: NAME_LABEL };
 
-  const email = str(b.email);
+  const email = mode === "line" ? null : str(b.email);
   if (!email && requireEmail) return { error: "missing", field: EMAIL_LABEL };
   if (email && (email.length > MAX_EMAIL_LEN || !EMAIL.test(email))) return { error: "email", field: EMAIL_LABEL };
 
@@ -80,7 +87,7 @@ function parseApplicant(b: Body, fields: ApplyField[], requireEmail: boolean): P
   if (rawPhone) {
     phone = toHalfWidth(rawPhone);
     if (!PHONE.test(phone)) return { error: "phone", field: PHONE_LABEL };
-  } else if (phoneField?.required && requireEmail) {
+  } else if (mode === "line" || (phoneField?.required && checkRequired)) {
     return { error: "missing", field: PHONE_LABEL };
   }
 
@@ -91,7 +98,7 @@ function parseApplicant(b: Body, fields: ApplyField[], requireEmail: boolean): P
     if (f.label === PHONE_LABEL) continue;
     const v = str(inAnswers[f.label]);
     if (!v) {
-      if (f.required && requireEmail) return { error: "missing", field: f.label };
+      if (f.required && checkRequired) return { error: "missing", field: f.label };
       continue;
     }
     if (v.length > MAX_ANSWER_LEN) return { error: "too_long", field: f.label };
@@ -144,7 +151,20 @@ export async function applyToEvent(proIdText: string, body: Body | null, ip: str
     slot = { start: slotTimestamp(slotDate, found.start), end: slotTimestamp(slotDate, found.end), buffer: rule.bufferMinutes };
   }
 
-  const p = parseApplicant(body, asFields(ev.apply_fields), true);
+  // LINE で受けるプロは、LINE の中の申し込みページからだけ（ID トークンで本人を確かめる）
+  const liffId = await lineApplyLiffId(proId);
+  let lineUserId: string | null = null;
+  if (liffId) {
+    if (body.idToken === undefined) return fail(400, "lineRequired");
+    const who = await verifyLiffIdToken(body.idToken, liffId);
+    if (who === "unavailable") return fail(503, "busy");
+    if (who === "invalid") return fail(401, "lineAuth");
+    lineUserId = who.userId;
+  } else if (body.idToken !== undefined) {
+    return fail(400, "invalid");
+  }
+
+  const p = parseApplicant(body, asFields(ev.apply_fields), lineUserId ? "line" : "web");
   if ("error" in p) return fail(400, p.error, p.field);
 
   const hash = ipHash(ip);
@@ -169,7 +189,8 @@ export async function applyToEvent(proIdText: string, body: Body | null, ip: str
         email: p.email,
         phone: p.phone,
         answers: p.answers,
-        source: "web",
+        source: lineUserId ? "line" : "web",
+        lineUserId,
         ipHash: hash,
         openOnly: true,
       })) != null;
@@ -177,12 +198,14 @@ export async function applyToEvent(proIdText: string, body: Body | null, ip: str
     const [, inserted] = await sql.transaction([
       sql`SELECT pg_advisory_xact_lock(${proId})`,
       sql`
-        INSERT INTO pro_application (pro_id, event_id, name, email, phone, answers, source, ip_hash)
-        SELECT ${proId}, e.id, ${p.name}, ${p.email}, ${p.phone}, ${JSON.stringify(p.answers)}::jsonb, 'web', ${hash}
+        INSERT INTO pro_application (pro_id, event_id, name, email, phone, answers, source, line_user_id, ip_hash)
+        SELECT ${proId}, e.id, ${p.name}, ${p.email}, ${p.phone}, ${JSON.stringify(p.answers)}::jsonb, ${lineUserId ? "line" : "web"}, ${lineUserId}, ${hash}
         FROM pro_event e
         WHERE e.id = ${eventId} AND e.pro_id = ${proId} AND e.is_open AND e.end_date >= ${today}::date AND e.schedule_type <> 'loop'
           AND (e.capacity IS NULL OR (SELECT count(*) FROM pro_application a WHERE a.event_id = e.id AND a.status = 'accepted') < e.capacity)
-          AND NOT EXISTS (SELECT 1 FROM pro_application a WHERE a.event_id = e.id AND a.status = 'accepted' AND a.email = ${p.email})
+          -- 同じ人の二重の申込を断る（LINE なら LINE のユーザー ID、WEB ならメール）
+          AND NOT EXISTS (SELECT 1 FROM pro_application a WHERE a.event_id = e.id AND a.status = 'accepted'
+                          AND (a.email = ${p.email} OR a.line_user_id = ${lineUserId}))
         RETURNING id`,
     ]);
     insertedOk = inserted.length > 0;
@@ -197,14 +220,15 @@ export async function applyToEvent(proIdText: string, body: Body | null, ip: str
   // 保存できなかった理由を調べて返す
   if (slot) {
     const rows = await sql`
-      SELECT count(*) FILTER (WHERE a.email = ${p.email})::int AS mine, count(*)::int AS n, max(e.capacity) AS capacity
+      SELECT count(*) FILTER (WHERE a.email = ${p.email} OR a.line_user_id = ${lineUserId})::int AS mine, count(*)::int AS n, max(e.capacity) AS capacity
       FROM pro_event e LEFT JOIN pro_application a ON a.event_id = e.id AND a.slot_start = ${slot.start}::timestamptz AND a.status = 'accepted'
       WHERE e.id = ${eventId}`;
     if (rows[0].mine > 0) return fail(409, "already");
     if (rows[0].n >= Number(rows[0].capacity ?? 1)) return fail(409, "full");
     return fail(409, "taken");
   }
-  const dup = await sql`SELECT 1 FROM pro_application WHERE event_id = ${eventId} AND status = 'accepted' AND email = ${p.email}`;
+  const dup = await sql`
+    SELECT 1 FROM pro_application WHERE event_id = ${eventId} AND status = 'accepted' AND (email = ${p.email} OR line_user_id = ${lineUserId})`;
   if (dup.length > 0) return fail(409, "already");
   return fail(409, "full");
 }
@@ -313,7 +337,7 @@ export async function runApplicationAction(proId: number, action: ApplicationAct
       // プロが電話などで受けた申込を手で足す。定員には数える
       const ev = await ownEvent(proId, body?.eventId);
       if (!ev) return error("invalidScheduleId");
-      const p = parseApplicant(body ?? {}, ev.applyFields, false);
+      const p = parseApplicant(body ?? {}, ev.applyFields, "manual");
       if ("error" in p) return inputError(p.field === NAME_LABEL ? "name" : p.field === EMAIL_LABEL ? "email" : p.field === PHONE_LABEL ? "phone" : "answers");
       const memo = str(body?.memo);
       if (memo && memo.length > MAX_MEMO_LEN) return inputError("memo");

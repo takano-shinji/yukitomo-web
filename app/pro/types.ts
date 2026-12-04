@@ -152,6 +152,7 @@ export const FIELD_LABELS: Record<string, string> = {
   keywordReplies: "キーワード自動メッセージ（30件まで）",
   channelSecret: "チャネルシークレット",
   accessToken: "チャネルアクセストークン",
+  liffId: "LIFF ID",
   paid: "入金の確認",
   range: "表示する期間",
 };

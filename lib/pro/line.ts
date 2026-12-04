@@ -4,6 +4,7 @@ import { db } from "./db";
 import { openSecret, sealSecret, secretBoxReady } from "./secretBox";
 import { removeRichMenuBeforeDisconnect } from "./lineRichMenu";
 import { enabledKeywordReplies, keywordMatches, type KeywordReply } from "./lineAutoMessage";
+import { LIFF_ID, saveLiffId, savedLiffId } from "./lineLogin";
 
 /**
  * 公式 LINE 連携（段階1: つなぐ）。
@@ -22,6 +23,7 @@ export const LINE_ACTIONS = {
   getLine: "GET",
   connectLine: "POST",
   disconnectLine: "POST",
+  saveLiff: "POST",
 } as const;
 export type LineAction = keyof typeof LINE_ACTIONS;
 
@@ -60,9 +62,12 @@ async function lineStatus(proId: number) {
            to_char(last_webhook_at AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM-DD HH24:MI') AS last_webhook_at
     FROM pro_line_channel WHERE pro_id = ${proId}`;
   const r = rows[0];
-  if (!r) return { connected: false, ready: secretBoxReady() };
+  // LINE の中の申し込みページ: 貼ってある LIFF の ID と、LIFF の「エンドポイント URL」に入れるページ（前半は管理画面で今のサイトの URL を付ける）
+  const liff = { liffId: await savedLiffId(proId), liffEndpointPath: `/pros/${proId}/line` };
+  if (!r) return { connected: false, ready: secretBoxReady(), ...liff };
   return {
     connected: true,
+    ...liff,
     ready: secretBoxReady(),
     botName: r.bot_name ?? "",
     basicId: r.bot_basic_id ?? "",
@@ -79,6 +84,13 @@ export async function runLineAction(proId: number, action: LineAction, body: Bod
   switch (action) {
     case "getLine":
       return ok(await lineStatus(proId));
+    case "saveLiff": {
+      // 空なら外す（申し込みはウェブのフォームに戻る）
+      const v = typeof body?.liffId === "string" ? body.liffId.trim() : "";
+      if (v !== "" && !LIFF_ID.test(v)) return inputError("liffId");
+      await saveLiffId(proId, v || null);
+      return ok(await lineStatus(proId));
+    }
     case "connectLine": {
       if (!secretBoxReady()) return error("tokenKeyMissing", 503);
       const secret = typeof body?.channelSecret === "string" ? body.channelSecret.trim() : "";

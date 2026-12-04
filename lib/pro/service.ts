@@ -5,6 +5,7 @@ import { db } from "./db";
 import { asMenuSns, MAX_MENU_SNS, normalizeSnsUrl, SNS_LIST, type SnsKey, type SnsUrls, asAcceptMode, type AcceptMode, asSectionOrder, customFields, AUTO_MEET_READY, normalizeOnlineUrl, onlineServiceOf, type MeetMode, type PlaceType, isProduct, LESSON_COLORS, MAX_LESSON_IMAGES, PRODUCT_TYPE, type ApplyField, type ProCalendar, type ProCalendarSchedule, type ProFaq, type ProLesson, type ProPublicPage } from "./shared";
 import { APPLICATION_ACTIONS, runApplicationAction, type ApplicationAction } from "./application";
 import { LINE_ACTIONS, runLineAction, type LineAction } from "./line";
+import { lineApplyLiffId } from "./lineLogin";
 import { asRichMenuMode, richMenuSettings, saveRichMenuSettings, syncRichMenu, type RichMenuInput } from "./lineRichMenu";
 import { isHiddenItemList, MAX_QUESTION_KEYWORD } from "./richMenu";
 import { AUTO_MESSAGE_ACTIONS, hasReplyFor, runAutoMessageAction, type AutoMessageAction } from "./lineAutoMessage";
@@ -548,11 +549,12 @@ async function pageModel(proId: number) {
  * （ショップの段は、公開していて支払いの URL がある販売アイテムが1つ以上あるとき）
  */
 export async function richMenuModel(proId: number) {
-  const [page, lessons, rows, settings] = await Promise.all([
+  const [page, lessons, rows, settings, liffId] = await Promise.all([
     pageModel(proId),
     lessonList(proId),
     db()`SELECT display_name FROM pro_account WHERE id = ${proId}`,
     richMenuSettings(proId),
+    lineApplyLiffId(proId),
   ]);
   const hasShop = lessons.some((l) => isProduct(l) && l.isPublic && typeof l.paymentUrl === "string" && /^https:\/\//.test(l.paymentUrl));
   return {
@@ -563,6 +565,8 @@ export async function richMenuModel(proId: number) {
     /** URL が入っている SNS（メニューに出す候補） */
     snsOptions: SNS_LIST.filter((x) => page.sns[x.key] !== "").map((x) => ({ key: x.key, label: x.label })),
     ...settings,
+    /** 申し込みを LINE で受けるプロ: スケジュールとショップは LINE の中のページ */
+    liffId,
     /** 「ご質問・ご相談」で送られる文に返すキーワード自動メッセージがあるか（なければ画面で案内する） */
     questionHasReply: await hasReplyFor(proId, `${settings.questionKeyword}\n`),
   } satisfies RichMenuInput & Record<string, unknown>;
@@ -574,7 +578,7 @@ export async function syncProRichMenu(proId: number, origin: string, force = fal
 }
 
 /** 保存したあとに、リッチメニューの反映が要るかもしれない操作（ページ情報・販売アイテム） */
-export const RICH_MENU_SOURCE_ACTIONS: readonly string[] = ["updPage", "regLesson", "updLesson", "delLesson", "pubLesson"];
+export const RICH_MENU_SOURCE_ACTIONS: readonly string[] = ["updPage", "regLesson", "updLesson", "delLesson", "pubLesson", "saveLiff"];
 
 // ---------------------------------------------------------------------------
 // 管理画面の操作（/api/pro/<action>）

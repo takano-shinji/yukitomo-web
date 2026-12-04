@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import SnsIcons from "./SnsIcons";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getProCalendar, getProPage } from "@/lib/pro/service";
@@ -42,14 +43,16 @@ export default async function ProPublicPage({ params }: { params: Promise<{ id: 
   const [page, calendar] = await Promise.all([getProPage(id), getProCalendar(id, thisMonth())]);
   if (!page || !calendar) notFound();
 
-  const sns = [
-    { label: "Instagram", url: safeUrl(page.instagramUrl) },
-    { label: "YouTube", url: safeUrl(page.youtubeUrl) },
-    { label: "X", url: safeUrl(page.twitterUrl) },
-    { label: "Facebook", url: safeUrl(page.facebookUrl) },
-    { label: "TikTok", url: safeUrl(page.tikTokUrl) },
-    { label: "note", url: safeUrl(page.noteUrl) },
-  ].filter((s) => s.url);
+  const sns = (
+    [
+      { key: "instagram", label: "Instagram", url: safeUrl(page.instagramUrl) },
+      { key: "youtube", label: "YouTube", url: safeUrl(page.youtubeUrl) },
+      { key: "x", label: "X", url: safeUrl(page.twitterUrl) },
+      { key: "facebook", label: "Facebook", url: safeUrl(page.facebookUrl) },
+      { key: "tiktok", label: "TikTok", url: safeUrl(page.tikTokUrl) },
+      { key: "note", label: "note", url: safeUrl(page.noteUrl) },
+    ] as const
+  ).flatMap((s) => (s.url ? [{ ...s, url: s.url }] : []));
   const lineUrl = safeUrl(page.lineUrl);
   const videoUrl = safeUrl(page.videoUrl);
   const heroUrl = safeUrl(page.heroUrl);
@@ -96,17 +99,7 @@ export default async function ProPublicPage({ params }: { params: Promise<{ id: 
           )}
           {page.activityArea && <p className="text-sm text-gray-600">活動エリア：{page.activityArea}</p>}
           {page.career && <p className="whitespace-pre-wrap text-sm text-[#3d3d3d]">{page.career}</p>}
-          {sns.length > 0 && (
-            <ul className={`flex flex-wrap justify-center gap-3 pt-1 ${hero ? "" : "md:justify-start"}`}>
-              {sns.map((s) => (
-                <li key={s.label}>
-                  <a href={s.url!} target="_blank" rel="noopener noreferrer" className="text-sm underline text-[#1a3060]">
-                    {s.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
+          <SnsIcons links={sns} className={`justify-center pt-1 ${hero ? "" : "md:justify-start"}`} />
           <div className={`flex flex-wrap justify-center gap-3 pt-2 ${hero ? "" : "md:justify-start"}`}>
             <a href="#schedule" className={`${ctaCls} bg-[#1a3060] text-white hover:bg-[#14264d]`}>
               スケジュールを見る

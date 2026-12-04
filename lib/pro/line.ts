@@ -3,12 +3,13 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import { openSecret, sealSecret, secretBoxReady } from "./secretBox";
 import { removeRichMenuBeforeDisconnect } from "./lineRichMenu";
+import { enabledKeywordReplies, greetingFor, keywordMatches, type KeywordReply } from "./lineAutoMessage";
 
 /**
  * 公式 LINE 連携（段階1: つなぐ）。
  * - プロが自分の Messaging API チャネルのシークレットとアクセストークンを貼る → 暗号化して保存
  * - 受け口（Webhook）で友だち追加・ブロックを記録する
- * 使う LINE の API は「ボットの情報」「プロフィール」だけ（段階1では送信しない）。
+ * 使う LINE の API は「ボットの情報」「プロフィール」「返信（自動メッセージ）」。返信は送信数に数えない。
  */
 
 type Body = Record<string, unknown>;
@@ -143,10 +144,26 @@ async function displayName(token: string, userId: string): Promise<string | null
 
 const USER_ID = /^U[0-9a-f]{32}$/;
 
+/** 返信（Reply API）。失敗しても受け口の返事は 200 のまま（LINE に送り直させない） */
+async function replyText(token: string, replyToken: string, text: string): Promise<void> {
+  try {
+    await fetch(`${LINE_API}/v2/bot/message/reply`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ replyToken, messages: [{ type: "text", text }] }),
+      cache: "no-store",
+    });
+  } catch {
+    // 何もしない
+  }
+}
+
 /**
  * 受け口に届いたものを処理する。返すのは HTTP ステータスだけ（LINE へは中身を返さない）。
  * - 受け口の文字列が知らない／署名が合わない／宛先の公式 LINE が違う → 401（何もしない）
  * - 友だち追加（follow）→ 記録（ブロック解除も同じ）、ブロック（unfollow）→ ブロックの日時
+ * - 友だち追加のとき → 初回のあいさつを返信（自動メッセージでオンのとき）
+ * - 文字のメッセージ → キーワード自動メッセージに合えば返信
  */
 export async function handleLineWebhook(webhookKey: string, rawBody: string, signature: string | null): Promise<number> {
   if (!/^[0-9a-f]{48}$/.test(webhookKey)) return 404;
@@ -168,6 +185,7 @@ export async function handleLineWebhook(webhookKey: string, rawBody: string, sig
   await sql`UPDATE pro_line_channel SET last_webhook_at = now() WHERE pro_id = ${proId}`;
 
   const events = Array.isArray(payload.events) ? (payload.events as Body[]) : [];
+  let rules: KeywordReply[] | undefined;
   for (const ev of events) {
     const source = ev.source as Body | undefined;
     const userId = source?.type === "user" && typeof source.userId === "string" && USER_ID.test(source.userId) ? source.userId : null;
@@ -181,6 +199,20 @@ export async function handleLineWebhook(webhookKey: string, rawBody: string, sig
         ON CONFLICT (pro_id, line_user_id) DO UPDATE SET
           display_name = COALESCE(EXCLUDED.display_name, pro_line_friend.display_name),
           followed_at = now(), blocked_at = NULL, updated_at = now()`;
+      // 初回のあいさつ（友だち追加・ブロック解除のとき）
+      const greeting = await greetingFor(proId);
+      const replyToken = typeof ev.replyToken === "string" ? ev.replyToken : null;
+      if (greeting && token && replyToken) await replyText(token, replyToken, greeting);
+    } else if (ev.type === "message") {
+      // キーワード自動メッセージ: 文字のメッセージで、上から順に見て最初に合ったものを返信する。中身は保存しない
+      const msg = ev.message as Body | undefined;
+      const replyToken = typeof ev.replyToken === "string" ? ev.replyToken : null;
+      if (msg?.type !== "text" || typeof msg.text !== "string" || !replyToken) continue;
+      rules ??= await enabledKeywordReplies(proId);
+      const hit = rules.find((r) => keywordMatches(r, msg.text as string));
+      if (!hit) continue;
+      const token = openSecret(String(ch.access_token));
+      if (token) await replyText(token, replyToken, hit.replyText);
     } else if (ev.type === "unfollow") {
       await sql`
         INSERT INTO pro_line_friend (pro_id, line_user_id, blocked_at)

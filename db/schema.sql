@@ -193,3 +193,26 @@ CREATE TABLE IF NOT EXISTS pro_line_rich_menu (
   last_error    text,                                -- 反映できなかったときの理由（errorCode）
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
+-- 2026-12-04 「ご質問・ご相談」ボタンで、打つ欄に入れておくキーワード（NULL は「ご質問」）。返す文は自動メッセージで決める
+ALTER TABLE pro_line_rich_menu ADD COLUMN IF NOT EXISTS question_keyword text;
+
+-- 2026-12-04 公式 LINE の自動メッセージ（どれも返信の仕組みで送るので、送信数に数えない）
+-- 初回のあいさつ（友だち追加・ブロック解除のとき）。行は管理画面を開いたときなどに作る（そのとき「ご質問」のキーワードも1件入れる）
+CREATE TABLE IF NOT EXISTS pro_line_auto_message (
+  pro_id            integer PRIMARY KEY REFERENCES pro_account(id),
+  greeting_enabled  boolean NOT NULL DEFAULT false,
+  greeting_text     text NOT NULL DEFAULT '',
+  updated_at        timestamptz NOT NULL DEFAULT now()
+);
+-- キーワード自動メッセージ（上から順に見て、最初に合ったものを返す）
+CREATE TABLE IF NOT EXISTS pro_line_keyword_reply (
+  id          serial PRIMARY KEY,
+  pro_id      integer NOT NULL REFERENCES pro_account(id),
+  keyword     text NOT NULL,
+  match       text NOT NULL DEFAULT 'prefix' CHECK (match IN ('prefix', 'contains')),  -- で始まる／を含む
+  reply_text  text NOT NULL,
+  enabled     boolean NOT NULL DEFAULT true,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pro_line_keyword_reply_pro ON pro_line_keyword_reply (pro_id, id);

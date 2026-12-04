@@ -6,7 +6,8 @@ import { asMenuSns, MAX_MENU_SNS, normalizeSnsUrl, SNS_LIST, type SnsKey, type S
 import { APPLICATION_ACTIONS, runApplicationAction, type ApplicationAction } from "./application";
 import { LINE_ACTIONS, runLineAction, type LineAction } from "./line";
 import { asRichMenuMode, richMenuSettings, saveRichMenuSettings, syncRichMenu, type RichMenuInput } from "./lineRichMenu";
-import { isHiddenItemList } from "./richMenu";
+import { isHiddenItemList, MAX_QUESTION_KEYWORD } from "./richMenu";
+import { AUTO_MESSAGE_ACTIONS, hasReplyFor, runAutoMessageAction, type AutoMessageAction } from "./lineAutoMessage";
 import { isOwnImageUrl } from "./blob";
 import { NO_END_DATE, parseLoopRule, type LoopRule } from "./loopRule";
 import { loopAvailability, loopSlotDetails, type LoopEventInput } from "./loopSlots";
@@ -562,6 +563,8 @@ export async function richMenuModel(proId: number) {
     /** URL が入っている SNS（メニューに出す候補） */
     snsOptions: SNS_LIST.filter((x) => page.sns[x.key] !== "").map((x) => ({ key: x.key, label: x.label })),
     ...settings,
+    /** 「ご質問・ご相談」で送られる文に返すキーワード自動メッセージがあるか（なければ画面で案内する） */
+    questionHasReply: await hasReplyFor(proId, `${settings.questionKeyword}\n`),
   } satisfies RichMenuInput & Record<string, unknown>;
 }
 
@@ -608,6 +611,8 @@ export const PRO_ACTIONS = {
   ...APPLICATION_ACTIONS,
   // 公式 LINE 連携（lib/pro/line.ts）
   ...LINE_ACTIONS,
+  // 公式 LINE の自動メッセージ（lib/pro/lineAutoMessage.ts）
+  ...AUTO_MESSAGE_ACTIONS,
 } as const;
 export type ProAction = keyof typeof PRO_ACTIONS;
 
@@ -619,8 +624,11 @@ export async function runProAction(proId: number, action: ProAction, query: URLS
   if (Object.hasOwn(LINE_ACTIONS, action)) {
     return runLineAction(proId, action as LineAction, body);
   }
+  if (Object.hasOwn(AUTO_MESSAGE_ACTIONS, action)) {
+    return runAutoMessageAction(proId, action as AutoMessageAction, body);
+  }
   const sql = db();
-  switch (action as Exclude<ProAction, ApplicationAction | LineAction>) {
+  switch (action as Exclude<ProAction, ApplicationAction | LineAction | AutoMessageAction>) {
     case "getSetting": {
       const rows = await sql`SELECT receiver_url FROM pro_account WHERE id = ${proId}`;
       return ok({ receiverUrl: rows[0]?.receiver_url ?? undefined });
@@ -850,9 +858,17 @@ export async function runProAction(proId: number, action: ProAction, query: URLS
         if (!Array.isArray(v) || asMenuSns(v).length !== v.length || v.some((k) => page.sns[k as SnsKey] === "")) return inputError("menuSns");
         await sql`UPDATE pro_account SET menu_sns = ${JSON.stringify(v)}::jsonb, updated_at = now() WHERE id = ${proId}`;
       }
+      // 「ご質問」のキーワード（1〜20文字、改行なし）。返す文は自動メッセージで決める
+      let questionKeyword: string | undefined;
+      if (b.questionKeyword !== undefined) {
+        const v = typeof b.questionKeyword === "string" ? b.questionKeyword.trim() : "";
+        if (!v || v.length > MAX_QUESTION_KEYWORD || /[\r\n]/.test(v)) return inputError("questionKeyword");
+        questionKeyword = v;
+      }
       await saveRichMenuSettings(proId, {
         mode: b.mode === undefined ? undefined : asRichMenuMode(b.mode),
         hidden: b.hidden === undefined ? undefined : (b.hidden as Parameters<typeof saveRichMenuSettings>[1]["hidden"]),
+        questionKeyword,
       });
       const sync = await syncProRichMenu(proId, origin);
       return ok({ ...(await richMenuModel(proId)), sync });

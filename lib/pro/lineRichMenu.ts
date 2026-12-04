@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { db } from "./db";
 import { openSecret } from "./secretBox";
-import { areaTarget, asHiddenItems, RICH_MENU_HEIGHT, RICH_MENU_WIDTH, richMenuAreas, type RichMenuArea, type RichMenuItemKey } from "./richMenu";
+import { areaTarget, asHiddenItems, DEFAULT_QUESTION_KEYWORD, RICH_MENU_HEIGHT, RICH_MENU_WIDTH, richMenuAreas, type RichMenuArea, type RichMenuItemKey } from "./richMenu";
 import { renderRichMenuImage } from "./richMenuImage";
 import type { SnsKey } from "./shared";
 
@@ -25,7 +25,7 @@ export type RichMenuMode = "yukitomo" | "original";
 export const asRichMenuMode = (v: unknown): RichMenuMode => (v === "yukitomo" ? "yukitomo" : "original");
 
 /** richMenuAreas に渡す材料（lib/pro/service.ts の richMenuModel が作る） */
-export type RichMenuInput = { accountId: string; hasShop: boolean; menuSns: { key: SnsKey; url: string }[]; hidden: RichMenuItemKey[] };
+export type RichMenuInput = { accountId: string; hasShop: boolean; menuSns: { key: SnsKey; url: string }[]; hidden: RichMenuItemKey[]; questionKeyword: string };
 
 class LineApiError extends Error {
   constructor(public readonly code: "lineTokenInvalid" | "lineUnavailable") {
@@ -82,7 +82,8 @@ function lineAreas(areas: RichMenuArea[], publicPageUrl: string) {
     bounds: { x: a.x, y: a.y, width: a.w, height: a.h },
     action:
       a.action.type === "message"
-        ? { type: "message", label: a.title.slice(0, 20), text: a.action.text }
+        ? // 「ご質問・ご相談」: 押すとキーボードが開き、打つ欄にキーワードが入る（LINE 12.6.0 以降のスマホ）
+          { type: "postback", label: a.title.slice(0, 20), data: "yukitomo=question", inputOption: "openKeyboard", fillInText: `${a.action.text}\n` }
         : { type: "uri", label: a.title.slice(0, 20), uri: areaTarget(a, publicPageUrl) },
   }));
 }
@@ -189,7 +190,7 @@ export async function removeRichMenuBeforeDisconnect(proId: number): Promise<voi
 /** 管理画面に出す、リッチメニューの設定と反映の状態 */
 export async function richMenuSettings(proId: number) {
   const rows = await db()`
-    SELECT m.mode, m.hidden, m.last_error,
+    SELECT m.mode, m.hidden, m.last_error, m.question_keyword,
            to_char(m.applied_at AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM-DD HH24:MI') AS applied_at,
            (c.pro_id IS NOT NULL) AS connected
     FROM (SELECT ${proId}::int AS pro_id) p
@@ -202,15 +203,21 @@ export async function richMenuSettings(proId: number) {
     connected: Boolean(r.connected),
     appliedAt: (r.applied_at as string | null) ?? null,
     lastError: (r.last_error as string | null) ?? null,
+    questionKeyword: (r.question_keyword as string | null) || DEFAULT_QUESTION_KEYWORD,
   };
 }
 
 /** 設定を保存する（中身の確認は呼ぶ側で済ませる） */
-export async function saveRichMenuSettings(proId: number, s: { mode?: RichMenuMode; hidden?: RichMenuItemKey[] }): Promise<void> {
+export async function saveRichMenuSettings(
+  proId: number,
+  s: { mode?: RichMenuMode; hidden?: RichMenuItemKey[]; questionKeyword?: string },
+): Promise<void> {
   await db()`
-    INSERT INTO pro_line_rich_menu (pro_id, mode, hidden) VALUES (${proId}, ${s.mode ?? "original"}, ${JSON.stringify(s.hidden ?? [])}::jsonb)
+    INSERT INTO pro_line_rich_menu (pro_id, mode, hidden, question_keyword)
+    VALUES (${proId}, ${s.mode ?? "original"}, ${JSON.stringify(s.hidden ?? [])}::jsonb, ${s.questionKeyword ?? null})
     ON CONFLICT (pro_id) DO UPDATE SET
       mode = COALESCE(${s.mode ?? null}, pro_line_rich_menu.mode),
       hidden = COALESCE(${s.hidden ? JSON.stringify(s.hidden) : null}::jsonb, pro_line_rich_menu.hidden),
+      question_keyword = COALESCE(${s.questionKeyword ?? null}, pro_line_rich_menu.question_keyword),
       updated_at = now()`;
 }

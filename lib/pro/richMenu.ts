@@ -11,8 +11,14 @@ import { SNS_LIST, type SnsKey } from "./shared";
 
 export const RICH_MENU_WIDTH = 2500;
 export const RICH_MENU_HEIGHT = 1686;
-/** 「ご質問」を押したときにトークへ送る文字（LINE 側の自動応答のキーワードにする） */
-export const QUESTION_TEXT = "質問したい";
+/**
+ * 「ご質問・ご相談」のキーワード（はじめの値）。
+ * 雪とも公式のメニューでは、押すとキーボードが開き、打つ欄にこのキーワードが入る。
+ * 返す文は「自動メッセージ」のキーワード自動メッセージで決める（lib/pro/lineAutoMessage.ts）。
+ * 自分で貼るときは「テキストを送る」でこのキーワードを送る設定にする。
+ */
+export const DEFAULT_QUESTION_KEYWORD = "ご質問";
+export const MAX_QUESTION_KEYWORD = 20;
 
 export type RichMenuAreaKey = "schedule" | "shop" | "about" | "question" | SnsKey;
 export type RichMenuArea = {
@@ -58,7 +64,7 @@ type Cell = Omit<RichMenuArea, "x" | "y" | "w" | "h">;
  * 押せる場所の一覧。出す項目だけを段ごとに並べ、空いた段は詰める（高さは残った段で分け直す）。
  * すべて消していれば空の配列（メニューなし）。
  */
-export function richMenuAreas(input: { hasShop: boolean; menuSns: { key: SnsKey; url: string }[]; hidden?: readonly string[] }): RichMenuArea[] {
+export function richMenuAreas(input: { hasShop: boolean; menuSns: { key: SnsKey; url: string }[]; hidden?: readonly string[]; questionKeyword?: string }): RichMenuArea[] {
   const hidden = new Set(input.hidden ?? []);
   const show = (k: RichMenuItemKey) => !hidden.has(k);
   const W = RICH_MENU_WIDTH;
@@ -68,7 +74,7 @@ export function richMenuAreas(input: { hasShop: boolean; menuSns: { key: SnsKey;
   if (input.hasShop && show("shop")) top.push({ key: "shop", title: "ショップ", sub: "販売アイテムを見る", action: { type: "uri", path: PATHS.shop } });
   const middle: Cell[] = [];
   if (show("about")) middle.push({ key: "about", title: "初めての方へ", sub: "プロフィール・レッスン内容", action: { type: "uri", path: PATHS.about } });
-  if (show("question")) middle.push({ key: "question", title: "ご質問・ご相談", sub: "トークで気軽に相談", action: { type: "message", text: QUESTION_TEXT } });
+  if (show("question")) middle.push({ key: "question", title: "ご質問・ご相談", sub: "トークで気軽に相談", action: { type: "message", text: input.questionKeyword || DEFAULT_QUESTION_KEYWORD } });
   const bottom: Cell[] = input.menuSns.slice(0, 2).map((s) => ({
     key: s.key,
     title: SNS_LIST.find((x) => x.key === s.key)?.label ?? s.key,

@@ -8,6 +8,7 @@ import PageSetting from "./PageSetting";
 import ProDashboard from "./ProDashboard";
 import LineConnect from "./LineConnect";
 import RichMenuSetting from "./RichMenuSetting";
+import AutoMessageSetting from "./AutoMessageSetting";
 
 // 作業する順に並べる。
 // 2026-12-04: 申込は雪ともで受けるようになったので「申込の届け先（受け取り口）」は外した。
@@ -25,6 +26,7 @@ const INQUIRY_TABS = [
 const LINE_TABS = [
   { key: "lineMenu", label: "リッチメニュー" },
   { key: "lineConnect", label: "LINE とつなぐ" },
+  { key: "lineAuto", label: "自動メッセージ" },
 ] as const;
 type TabKey = (typeof HOME_TABS)[number]["key"] | (typeof INQUIRY_TABS)[number]["key"] | (typeof LINE_TABS)[number]["key"];
 type Tab = { key: TabKey; label: string };
@@ -88,6 +90,7 @@ export default function ProAdmin({ accountId }: { accountId: string }) {
         {tab === "page" && <PageSetting />}
         {tab === "lineMenu" && <RichMenuSetting />}
         {tab === "lineConnect" && <LineConnect />}
+        {tab === "lineAuto" && <AutoMessageSetting />}
       </div>
     </div>
   );

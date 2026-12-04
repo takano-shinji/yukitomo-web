@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { focusRing } from "@/app/shop/ui";
-import { areaTarget, QUESTION_TEXT, RICH_MENU_HEIGHT, RICH_MENU_ITEMS, RICH_MENU_WIDTH, richMenuAreas, type RichMenuArea, type RichMenuItemKey } from "@/lib/pro/richMenu";
+import { areaTarget, MAX_QUESTION_KEYWORD, RICH_MENU_HEIGHT, RICH_MENU_ITEMS, RICH_MENU_WIDTH, richMenuAreas, type RichMenuArea, type RichMenuItemKey } from "@/lib/pro/richMenu";
 import { MAX_MENU_SNS, type SnsKey } from "@/lib/pro/shared";
 import { authedFetch } from "./session";
 import { errorMessage } from "./types";
@@ -19,8 +19,10 @@ type Model = {
   connected: boolean;
   appliedAt: string | null;
   lastError: string | null;
+  questionKeyword: string;
+  questionHasReply: boolean;
 };
-type Change = { mode?: Mode; hidden?: RichMenuItemKey[]; menuSns?: SnsKey[] };
+type Change = { mode?: Mode; hidden?: RichMenuItemKey[]; menuSns?: SnsKey[]; questionKeyword?: string };
 
 /**
  * 公式 LINE のリッチメニュー。
@@ -259,14 +261,67 @@ export default function RichMenuSetting() {
       )}
 
       {!model.hidden.includes("question") && (
-        <section className="flex flex-col gap-1 rounded-lg bg-[#f0f4fa] p-4 text-xs">
-          <p className="font-bold">「ご質問・ご相談」について</p>
-          <p>
-            このボタンを押すと、トークに「{QUESTION_TEXT}」と送られます。LINE 側の自動応答で、キーワード「{QUESTION_TEXT}」に案内の文を返すようにしておくと、お客さんが迷わず相談できます。
-          </p>
-        </section>
+        <QuestionSetting
+          key={model.questionKeyword}
+          official={official}
+          keyword={model.questionKeyword}
+          hasReply={model.questionHasReply}
+          busy={busy}
+          onSave={(questionKeyword) => void send("updRichMenu", { questionKeyword }, official ? "保存して、LINE のメニューに反映しました。" : "保存しました。")}
+        />
       )}
     </div>
+  );
+}
+
+/** 「ご質問・ご相談」のボタンで送るキーワード（返す文は「自動メッセージ」で決める） */
+function QuestionSetting({
+  official,
+  keyword: saved,
+  hasReply,
+  busy,
+  onSave,
+}: {
+  official: boolean;
+  keyword: string;
+  hasReply: boolean;
+  busy: boolean;
+  onSave: (keyword: string) => void;
+}) {
+  const [keyword, setKeyword] = useState(saved);
+  const kw = keyword.trim() || saved;
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
+      <h3 className="font-bold">「ご質問・ご相談」のボタン</h3>
+      <p className="text-xs text-gray-600">
+        {official
+          ? `押すとキーボードが開き、打つ欄に「${kw}」が入っています。お客さんがそのうしろに質問を書いて送ります。`
+          : `オリジナルのメニューでは、このボタンを「テキストを送る」にして「${kw}」を送る設定にしてください。`}
+        返す文は「自動メッセージ」のキーワード自動メッセージで決めます。
+      </p>
+      <label className="flex flex-col gap-1">
+        キーワード
+        <input
+          className={`min-h-11 rounded-lg border border-gray-300 px-3 ${focusRing}`}
+          value={keyword}
+          maxLength={MAX_QUESTION_KEYWORD}
+          onChange={(e) => setKeyword(e.target.value.replace(/[\r\n]/g, ""))}
+        />
+      </label>
+      {!hasReply && (
+        <p className="rounded bg-amber-50 p-2 text-xs">
+          「{saved}」に返すキーワード自動メッセージがありません。「公式 LINE 連携 → 自動メッセージ」で作ってください。
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={busy || !keyword.trim() || keyword.trim() === saved}
+        className={`self-start rounded-lg bg-[#1a3060] px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40 ${focusRing}`}
+        onClick={() => onSave(keyword.trim())}
+      >
+        保存
+      </button>
+    </section>
   );
 }
 

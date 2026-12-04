@@ -75,6 +75,8 @@ export default function LineConnect() {
   if (!status) return message ? <p className="text-sm text-red-700">{message.text}</p> : <p className="text-sm text-gray-600">読み込んでいます…</p>;
 
   const webhookUrl = status.connected ? `${window.location.origin}${status.webhookPath}` : "";
+  // 画面（スクリーンショット）には、うしろの英数字を4文字だけ出して伏せる。コピーは本物をまるごと
+  const maskedWebhookUrl = status.connected ? webhookUrl.replace(/\/([0-9a-f]{4})[0-9a-f]+$/, "/$1••••••••") : "";
 
   return (
     <div className="flex flex-col gap-6 text-sm text-[#3d3d3d]">
@@ -113,7 +115,7 @@ export default function LineConnect() {
           <div className="flex flex-col gap-1">
             <p className="font-bold">受け口の URL（Webhook URL）</p>
             <div className="flex flex-wrap items-center gap-2">
-              <code className="break-all rounded bg-gray-100 px-2 py-1 text-xs">{webhookUrl}</code>
+              <code className="break-all rounded bg-gray-100 px-2 py-1 text-xs">{maskedWebhookUrl}</code>
               <button
                 type="button"
                 className={`rounded-full border border-[#1a3060] px-2.5 py-0.5 text-xs text-[#1a3060] ${focusRing}`}
@@ -130,7 +132,7 @@ export default function LineConnect() {
                 {copied ? "コピーしました" : "コピー"}
               </button>
             </div>
-            <p className="text-xs text-gray-500">この URL は人に教えないでください。</p>
+            <p className="text-xs text-gray-500">うしろの部分は伏せて表示しています。「コピー」を押すと、URL をまるごとコピーします。この URL は人に教えないでください。</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <button type="button" disabled={busy} className={`rounded-lg border border-[#1a3060] px-4 py-2 text-sm font-bold text-[#1a3060] ${focusRing}`} onClick={() => setEditing(true)}>

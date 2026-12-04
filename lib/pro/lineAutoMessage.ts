@@ -4,10 +4,11 @@ import { DEFAULT_QUESTION_KEYWORD } from "./richMenu";
 
 /**
  * 公式 LINE の自動メッセージ（管理画面「公式 LINE 連携 → 自動メッセージ」）。
- * - 初回のあいさつ: 友だち追加（ブロック解除も同じ知らせ）のときに返す
  * - キーワード自動メッセージ: キーワードで始まる／を含むメッセージに返す（上から順に見て、最初に合ったもの1つ）
  * どれも受け口（lib/pro/line.ts）から返信（Reply API）で送るので、送信数に数えない。メッセージの中身は保存しない。
- * LINE Official Account Manager の「あいさつメッセージ」「応答メッセージ」がオンだと2通になるので、画面で案内する。
+ * 初回のあいさつは雪ともからは送らず、LINE Official Account Manager の「あいさつメッセージ」に任せる（2通にならないように）。
+ * pro_line_auto_message の greeting_enabled / greeting_text は使っていない（はじめに作った名残。行は「はじめて使ったか」の印として使う）。
+ * LINE 側の「応答メッセージ」がオンだとキーワードで2通になるので、画面で案内する。
  */
 
 type Body = Record<string, unknown>;
@@ -17,7 +18,6 @@ const inputError = (field: string): Result => ({ status: 400, data: { errorCode:
 
 export const AUTO_MESSAGE_ACTIONS = {
   getAutoMessage: "GET",
-  updGreeting: "POST",
   saveKeywordReply: "POST",
   delKeywordReply: "POST",
 } as const;
@@ -26,8 +26,6 @@ export type AutoMessageAction = keyof typeof AUTO_MESSAGE_ACTIONS;
 export const MAX_KEYWORD = 20;
 export const MAX_REPLY_TEXT = 500;
 export const MAX_KEYWORD_REPLIES = 30;
-export const DEFAULT_GREETING =
-  "友だち追加ありがとうございます！\nレッスンのスケジュールや申し込みは、下のメニューからご覧いただけます。\nご質問は「ご質問・ご相談」からお気軽にどうぞ。";
 export const DEFAULT_QUESTION_REPLY = "ご質問ありがとうございます。内容を確認のうえ、ご返信いたします。少々お待ちくださいませ。";
 
 export type KeywordMatch = "prefix" | "contains";
@@ -41,12 +39,11 @@ export function keywordMatches(rule: { keyword: string; match: KeywordMatch }, t
 
 /**
  * はじめて使うときに、設定の行と「ご質問」のキーワード自動メッセージを1件作る（2回目からは何もしない）。
- * 初回のあいさつは、LINE 側のあいさつと2通にならないよう、はじめはオフ。
  */
 export async function ensureAutoMessage(proId: number): Promise<void> {
   const sql = db();
   const created = await sql`
-    INSERT INTO pro_line_auto_message (pro_id, greeting_text) VALUES (${proId}, ${DEFAULT_GREETING})
+    INSERT INTO pro_line_auto_message (pro_id) VALUES (${proId})
     ON CONFLICT (pro_id) DO NOTHING RETURNING pro_id`;
   if (created.length > 0) {
     await sql`
@@ -68,23 +65,14 @@ async function keywordReplies(proId: number): Promise<KeywordReply[]> {
 
 async function model(proId: number) {
   await ensureAutoMessage(proId);
-  const [g, list, ch] = await Promise.all([
-    db()`SELECT greeting_enabled, greeting_text FROM pro_line_auto_message WHERE pro_id = ${proId}`,
+  const [list, ch] = await Promise.all([
     keywordReplies(proId),
     db()`SELECT 1 FROM pro_line_channel WHERE pro_id = ${proId}`,
   ]);
   return {
     connected: ch.length > 0,
-    greeting: { enabled: Boolean(g[0]?.greeting_enabled), text: String(g[0]?.greeting_text ?? "") },
     keywordReplies: list,
   };
-}
-
-/** 受け口で使う: 初回のあいさつ（オフ・空なら null） */
-export async function greetingFor(proId: number): Promise<string | null> {
-  const rows = await db()`SELECT greeting_enabled, greeting_text FROM pro_line_auto_message WHERE pro_id = ${proId}`;
-  const r = rows[0];
-  return r?.greeting_enabled && String(r.greeting_text).trim() ? String(r.greeting_text) : null;
 }
 
 /** 受け口で使う: オンのキーワード自動メッセージ（上から順） */
@@ -105,15 +93,6 @@ export async function runAutoMessageAction(proId: number, action: AutoMessageAct
   switch (action) {
     case "getAutoMessage":
       return ok(await model(proId));
-    case "updGreeting": {
-      if (typeof b.enabled !== "boolean") return inputError("greetingEnabled");
-      if (typeof b.text !== "string" || b.text.trim().length > MAX_REPLY_TEXT) return inputError("greetingText");
-      const text = b.text.trim();
-      if (b.enabled && !text) return inputError("greetingText");
-      await ensureAutoMessage(proId);
-      await sql`UPDATE pro_line_auto_message SET greeting_enabled = ${b.enabled}, greeting_text = ${text}, updated_at = now() WHERE pro_id = ${proId}`;
-      return ok(await model(proId));
-    }
     case "saveKeywordReply": {
       // id があれば直す、なければ足す
       const keyword = oneLine(b.keyword);

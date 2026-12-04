@@ -7,7 +7,7 @@ import { errorMessage } from "./types";
 
 type Match = "prefix" | "contains";
 type KeywordReply = { id: number; keyword: string; match: Match; replyText: string; enabled: boolean };
-type Model = { connected: boolean; greeting: { enabled: boolean; text: string }; keywordReplies: KeywordReply[] };
+type Model = { connected: boolean; keywordReplies: KeywordReply[] };
 type Draft = { id?: number; keyword: string; match: Match; replyText: string; enabled: boolean };
 
 const MAX_KEYWORD = 20;
@@ -22,9 +22,8 @@ const btnSub = `rounded-lg border border-[#1a3060] px-4 py-2 text-sm font-bold t
 
 /**
  * 公式 LINE の自動メッセージ（lib/pro/lineAutoMessage.ts）。
- * - 初回のあいさつ（友だち追加のとき）
- * - キーワード自動メッセージ
- * どちらも返信の仕組みで送るので、送信数に数えない。
+ * - キーワード自動メッセージ（返信の仕組みで送るので、送信数に数えない）
+ * 初回のあいさつは雪ともでは送らず、LINE 側の「あいさつメッセージ」を使ってもらう（2通にならないように）。
  */
 export default function AutoMessageSetting() {
   const [model, setModel] = useState<Model | null>(null);
@@ -69,7 +68,7 @@ export default function AutoMessageSetting() {
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed">
           <p className="font-bold">2通にならないように</p>
           <p>
-            LINE Official Account Manager の「あいさつメッセージ」や「応答メッセージ（キーワード応答）」がオンのままだと、雪ともと LINE の両方から返事が出ます。ここで設定するものは、LINE 側ではオフにしてください。
+            LINE Official Account Manager の「応答メッセージ」がオンのままだと、お客さんがキーワードを送ったときに、雪ともと LINE の両方から返事が届きます。キーワード自動メッセージを使うときは、LINE 側の「応答メッセージ」をオフにしてください。
           </p>
         </div>
         {message && (
@@ -79,12 +78,21 @@ export default function AutoMessageSetting() {
         )}
       </section>
 
-      <Greeting
-        key={`${model.greeting.enabled}|${model.greeting.text}`}
-        saved={model.greeting}
-        busy={busy}
-        onSave={(g) => void send("updGreeting", g, g.enabled ? "初回のあいさつを保存しました。" : "初回のあいさつをオフにしました。")}
-      />
+      <section className="flex flex-col gap-2 rounded-lg border border-gray-200 p-4">
+        <h3 className="font-bold">初回のあいさつ</h3>
+        <p className="text-xs text-gray-600">
+          友だち追加されたときのあいさつは、雪ともからは送りません。LINE Official Account Manager の「あいさつメッセージ」で設定してください（雪ともと LINE の両方から届いて2通にならないようにするためです）。
+        </p>
+        <a
+          href="https://manager.line.biz/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`self-start text-sm font-bold text-[#1a3060] underline ${focusRing}`}
+        >
+          LINE Official Account Manager を開く（別のタブ）
+        </a>
+        <p className="text-xs text-gray-500">開いたら公式 LINE のアカウントを選び、「あいさつメッセージ」の設定を開いてください。</p>
+      </section>
 
       <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
         <h3 className="font-bold">キーワード自動メッセージ</h3>
@@ -164,30 +172,6 @@ export default function AutoMessageSetting() {
         {model.keywordReplies.length >= MAX_KEYWORD_REPLIES && <p className="text-xs text-gray-500">{MAX_KEYWORD_REPLIES}件まで登録できます。</p>}
       </section>
     </div>
-  );
-}
-
-function Greeting({ saved, busy, onSave }: { saved: Model["greeting"]; busy: boolean; onSave: (g: { enabled: boolean; text: string }) => void }) {
-  const [enabled, setEnabled] = useState(saved.enabled);
-  const [text, setText] = useState(saved.text);
-  const changed = enabled !== saved.enabled || text.trim() !== saved.text;
-  return (
-    <section className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4">
-      <h3 className="font-bold">初回のあいさつ</h3>
-      <p className="text-xs text-gray-600">友だち追加されたとき（ブロックを解除されたときも）に送ります。</p>
-      <label className="inline-flex items-center gap-2 self-start">
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        初回のあいさつを送る
-      </label>
-      <label className="flex flex-col gap-1">
-        送る文
-        <textarea className={textareaCls} value={text} maxLength={MAX_REPLY_TEXT} onChange={(e) => setText(e.target.value)} />
-        <span className="text-xs text-gray-500">{MAX_REPLY_TEXT}文字まで。</span>
-      </label>
-      <button type="button" disabled={busy || !changed || (enabled && !text.trim())} className={`self-start ${btnSave}`} onClick={() => onSave({ enabled, text: text.trim() })}>
-        保存
-      </button>
-    </section>
   );
 }
 

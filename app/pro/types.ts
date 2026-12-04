@@ -146,8 +146,6 @@ export const FIELD_LABELS: Record<string, string> = {
   mode: "使うメニュー",
   hidden: "表示する項目",
   questionKeyword: "キーワード",
-  greetingEnabled: "初回のあいさつ",
-  greetingText: "初回のあいさつの文",
   keyword: "キーワード",
   match: "合い方",
   replyText: "返す文",
